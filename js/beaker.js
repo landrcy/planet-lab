@@ -26,7 +26,7 @@
     for (i = 0; i <= 8; i++) { a = Math.PI / 2 + i / 8 * Math.PI / 2; poly.push([-w + this.rc + Math.cos(a) * this.rc, this.bot - this.rc + Math.sin(a) * this.rc]); }
     poly.push([-w, this.top]);
     this.poly = poly; this.area = polyArea(poly);
-    this.unit = this.area * 0.083; this.max = 8;
+    this.unit = this.area * 0.048; this.max = 16;
     this.N = 46; this.h = new Float32Array(this.N); this.hv = new Float32Array(this.N);
     this.spout = [-w - 0.075, this.top - 0.05];
     this.reset();
@@ -73,32 +73,49 @@
 
   B.target = function () { return PL.avgColor(this.contents.map(function (id) { return PL.ING_BY[id].color; })); };
 
+  // Kick waves + droplets at local x (used while a mini beaker / dropper / scoop is dispensing).
+  B.splashAt = function (x, col, strength) {
+    var st = strength == null ? 0.55 : strength;
+    this.solveLevel();
+    var ys = this.volume > 1e-5 ? this.surfAt(x) : this.bot - 0.04;
+    if (this.volume > 1e-5) {
+      var wl = this.wallHalf(this.levelY());
+      for (var k = 0; k < this.N; k++) { var dx = this.colX(k, wl) - x; this.hv[k] += -st * Math.exp(-dx * dx / 0.004); }
+    }
+    var cnt = Math.max(1, Math.round(st * 8));
+    for (var j = 0; j < cnt; j++) {
+      var ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.9, sp = (0.32 + Math.random() * 0.45) * (0.65 + st * 0.6);
+      this.drops.push({ x: x + (Math.random() - 0.5) * 0.035, y: ys - 0.01, vx: Math.cos(ang) * sp * 0.6, vy: Math.sin(ang) * sp, r: 0.007 + Math.random() * 0.01, c: Math.random() < 0.7 ? col : (this.base || col) });
+    }
+  };
+
   // Drop an ingredient in. x is local (normalised) where it lands.
   B.add = function (id, x) {
     var g = PL.ING_BY[id]; if (!g || this.full()) return false;
     var first = !this.contents.length;
     this.contents.push(id);
     this.solveLevel();
-    var ys = this.surfAt(x), rr = Math.sqrt(this.unit / Math.PI) * 0.92;
+    var addVol = first ? this.area * 0.095 : this.unit;
+    var ys = first ? this.bot - 0.06 : this.surfAt(x), rr = Math.sqrt(addVol / Math.PI) * 0.96;
     if (first) this.base = g.color;
     else {
-      var pts = [], n = 40;
+      var pts = [], n = 36;
       for (var i = 0; i < n; i++) { var a = i / n * TAU; pts.push(x + Math.cos(a) * rr * 1.15, ys + rr * 0.95 + Math.sin(a) * rr * 0.85); }
       this.layers.push({ id: id, color: g.color, rgb: PL.hexToRgb(g.color), pts: pts, mix: 0, buoy: g.buoy || 0 });
     }
-    this.volume += this.unit;
+    this.volume += addVol;
     this.solveLevel();
     // splash
     var wl = this.wallHalf(this.levelY());
     for (var k = 0; k < this.N; k++) { var dx = this.colX(k, wl) - x; this.hv[k] += -0.55 * Math.exp(-dx * dx / 0.004); }
-    var cnt = 7 + ((Math.random() * 5) | 0);
+    var cnt = 6 + ((Math.random() * 4) | 0);
     for (k = 0; k < cnt; k++) {
       var ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.9, sp = 0.45 + Math.random() * 0.55;
-      this.drops.push({ x: x + (Math.random() - 0.5) * 0.04, y: ys - 0.01, vx: Math.cos(ang) * sp * 0.6, vy: Math.sin(ang) * sp, r: 0.008 + Math.random() * 0.012, c: Math.random() < 0.6 ? g.color : (this.base || g.color) });
+      this.drops.push({ x: x + (Math.random() - 0.5) * 0.04, y: ys - 0.01, vx: Math.cos(ang) * sp * 0.6, vy: Math.sin(ang) * sp, r: 0.008 + Math.random() * 0.011, c: Math.random() < 0.6 ? g.color : (this.base || g.color) });
     }
-    if (g.sparkle) for (k = 0; k < 10; k++) this.sparkles.push({ x: x + (Math.random() - 0.5) * 0.2, y: ys + 0.05 + Math.random() * 0.2, p: Math.random() * TAU, s: 0.6 + Math.random() * 0.6 });
-    if (this.sparkles.length > 40) this.sparkles.splice(0, this.sparkles.length - 40);
-    for (k = 0; k < 4; k++) this.bubbles.push({ x: x + (Math.random() - 0.5) * 0.1, y: ys + 0.08 + Math.random() * 0.1, r: 0.008 + Math.random() * 0.012, vy: -0.25 - Math.random() * 0.15, w: Math.random() * TAU });
+    if (g.sparkle) for (k = 0; k < 8; k++) this.sparkles.push({ x: x + (Math.random() - 0.5) * 0.2, y: ys + 0.05 + Math.random() * 0.2, p: Math.random() * TAU, s: 0.6 + Math.random() * 0.6 });
+    if (this.sparkles.length > 44) this.sparkles.splice(0, this.sparkles.length - 44);
+    for (k = 0; k < 3; k++) this.bubbles.push({ x: x + (Math.random() - 0.5) * 0.1, y: ys + 0.08 + Math.random() * 0.1, r: 0.008 + Math.random() * 0.011, vy: -0.25 - Math.random() * 0.15, w: Math.random() * TAU });
     return true;
   };
 
@@ -219,7 +236,7 @@
     list.sort(function (a, b) { return a.b - b.b || b.i - a.i; });
     var out = [];
     list.forEach(function (x) { if (!out.length || out[out.length - 1] !== x.c) out.push(x.c); });
-    return out.slice(0, 10);
+    return out.slice(0, 14);
   };
 
   // ---------- drawing ----------

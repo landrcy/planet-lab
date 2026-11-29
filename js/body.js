@@ -5,9 +5,9 @@
 (function (root) {
   'use strict';
   var PL = root.PL, INK = PL.INK, TAU = PL.TAU;
-  var SPHERE = { rocky_planet: 1, ocean_planet: 1, ice_world: 1, lava_world: 1, gas_giant: 1, ice_giant: 1, diamond_planet: 1, gold_world: 1, star: 1, white_dwarf: 1, neutron_star: 1, pulsar: 1, strange_star: 1, antistar: 1 };
-  var STARLIKE = { star: 1, white_dwarf: 1, neutron_star: 1, pulsar: 1, strange_star: 1, antistar: 1 };
-  var ORB = { nebula: 1, galaxy: 1, wormhole: 1 };
+  var SPHERE = { rocky_planet: 1, ocean_planet: 1, ice_world: 1, lava_world: 1, gas_giant: 1, ice_giant: 1, diamond_planet: 1, gold_world: 1, star: 1, white_dwarf: 1, neutron_star: 1, pulsar: 1, strange_star: 1, antistar: 1, dyson_sphere: 1, living_earth: 1 };
+  var STARLIKE = { star: 1, white_dwarf: 1, neutron_star: 1, pulsar: 1, strange_star: 1, antistar: 1, dyson_sphere: 1 };
+  var ORB = { nebula: 1, galaxy: 1, wormhole: 1, cosmic_egg: 1 };
 
   function rgb(h) { return PL.hexToRgb(h); }
   function pack(c) { return ((255 << 24) | ((c[2] & 255) << 16) | ((c[1] & 255) << 8) | (c[0] & 255)) >>> 0; }
@@ -55,15 +55,15 @@
           return N.fbm(x * 2.2 + 5, y * 2.2, z * 2.2, 4) > 0.54 ? c1 : c0;
         };
       }
-      case 'ocean_planet':
+      case 'ocean_planet': case 'living_earth':
         return function (x, y, z) {
-          if (Math.abs(z) > 0.9 + 0.05 * (N.n3(x * 6, y * 6, z * 6) - 0.5)) return c4;
+          if (Math.abs(z) > 0.89 + 0.05 * (N.n3(x * 6, y * 6, z * 6) - 0.5)) return c4;
           var cl = N2.fbm(x * 2.4 + 9, y * 2.4, z * 4.2, 4);
-          if (cl > 0.6) return c4;
+          if (cl > (spec.type === 'living_earth' ? 0.62 : 0.6)) return c4;
           var n = N.fbm(x * 1.7 + 3, y * 1.7, z * 1.7, 5);
           if (n > 0.62) return c3;
-          if (n > 0.55) return c2;
-          if (n > 0.51) return c1;
+          if (n > 0.54) return c2;
+          if (n > 0.50) return c1;
           return c0;
         };
       case 'ice_world':
@@ -114,7 +114,7 @@
           if (N2.n3(x * 40, y * 40, z * 40) > 0.93) return c3;
           return s > 0.62 ? c1 : s < -0.72 ? c2 : c0;
         };
-      case 'star': case 'antistar': case 'white_dwarf': {
+      case 'star': case 'antistar': case 'white_dwarf': case 'dyson_sphere': {
         var g = sphPts(r, spec.type === 'white_dwarf' ? 30 : 110), spots = sphPts(r, spec.type === 'star' ? 3 : 0);
         var spotC = PL.mix(c2, [31, 35, 41], 0.3);
         return function (x, y, z) {
@@ -224,6 +224,10 @@
     if (spec.rings) e = Math.max(e, spec.rings.outer + 0.05);
     if (STARLIKE[spec.type]) e = Math.max(e, spec.type === 'pulsar' ? 2.6 : 1.7);
     if (spec.type === 'black_hole') e = 2.25;
+    if (spec.type === 'quasar') e = 2.55;
+    if (spec.type === 'dyson_sphere') e = 1.85;
+    if (spec.type === 'living_earth') e = 1.85;
+    if (spec.type === 'supernova') e = 1.65;
     if (spec.type === 'comet') e = 2.9;
     return e;
   }
@@ -241,25 +245,62 @@
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * k, 0, TAU); ctx.fill();
   }
 
+  // Seamless full-360 planetary ring split cleanly into back (behind planet) and front (in front of planet).
   function ringHalf(ctx, r, rings, scale, front, lw, spin) {
     var ro = r * rings.outer * scale, ri = r * PL.lerp(0.98, rings.inner, scale), k = 0.3;
     if (ro <= r * 1.01) return;
     ctx.save();
     ctx.beginPath();
-    if (front) ctx.rect(-ro * 1.2, 0, ro * 2.4, ro); else ctx.rect(-ro * 1.2, -ro, ro * 2.4, ro);
+    if (front) ctx.rect(-ro * 1.25, 0, ro * 2.5, ro * 1.25);
+    else ctx.rect(-ro * 1.25, -ro * 1.25, ro * 2.5, ro * 1.25 + 1.5);
     ctx.clip();
     var cols = rings.cols, n = cols.length, w = (ro - ri) / n;
     for (var i = 0; i < n; i++) {
       var a = ro - w * i, b = ro - w * (i + 1);
-      ctx.beginPath(); ctx.ellipse(0, 0, a, a * k, 0, 0, TAU); ctx.ellipse(0, 0, b, b * k, 0, 0, TAU, true);
-      ctx.fillStyle = cols[i]; ctx.fill('evenodd');
+      ctx.beginPath();
+      ctx.ellipse(0, 0, a, a * k, 0, 0, TAU);
+      ctx.moveTo(b, 0);
+      ctx.ellipse(0, 0, b, b * k, 0, 0, TAU, true);
+      ctx.fillStyle = cols[i];
+      ctx.fill('evenodd');
     }
     // tiny gaps that drift as it spins
     ctx.strokeStyle = PL.rgba('#ffffff', 0.55); ctx.lineWidth = Math.max(1, lw * 0.35);
     var gr = PL.lerp(ri, ro, 0.62);
     ctx.beginPath(); ctx.ellipse(0, 0, gr, gr * k, 0, spin, spin + 1.2); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(0, 0, ro, ro * k, 0, 0, TAU); ctx.ellipse(0, 0, ri, ri * k, 0, 0, TAU);
-    ctx.lineWidth = lw * 0.8; ctx.strokeStyle = INK; ctx.stroke();
+    // Separate strokes for outer & inner ellipses so no connecting bridge ever slices across the ring!
+    ctx.lineWidth = lw * 0.8; ctx.strokeStyle = INK;
+    ctx.beginPath(); ctx.ellipse(0, 0, ro, ro * k, 0, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 0, ri, ri * k, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Interlocking brass Dyson Sphere megastructure rings (back/front sorted per ring).
+  function dysonRing(ctx, r, scale, front, lw, t, ang, rx, ry, col, nodeCol) {
+    var ro = r * rx * scale, ri = ro - r * 0.14 * scale;
+    if (ro <= r * 1.02) return;
+    ctx.save();
+    ctx.rotate(ang);
+    ctx.beginPath();
+    if (front) ctx.rect(-ro * 1.3, 0, ro * 2.6, ro * 1.3);
+    else ctx.rect(-ro * 1.3, -ro * 1.3, ro * 2.6, ro * 1.3 + 1.5);
+    ctx.clip();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, ro, ro * ry, 0, 0, TAU);
+    ctx.moveTo(ri, 0);
+    ctx.ellipse(0, 0, ri, ri * ry, 0, 0, TAU, true);
+    ctx.fillStyle = col;
+    ctx.fill('evenodd');
+    // glowing turquoise energy collector panels orbiting around the ring
+    var rm = (ro + ri) * 0.5, segs = 10;
+    for (var i = 0; i < segs; i++) {
+      var a0 = (i / segs) * TAU + t, a1 = a0 + 0.16;
+      ctx.beginPath(); ctx.ellipse(0, 0, rm, rm * ry, 0, a0, a1);
+      ctx.strokeStyle = nodeCol; ctx.lineWidth = Math.max(2, (ro - ri) * 0.45); ctx.lineCap = 'round'; ctx.stroke();
+    }
+    ctx.lineWidth = lw * 0.72; ctx.strokeStyle = INK;
+    ctx.beginPath(); ctx.ellipse(0, 0, ro, ro * ry, 0, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 0, ri, ri * ry, 0, 0, TAU); ctx.stroke();
     ctx.restore();
   }
 
@@ -301,6 +342,34 @@
         ctx.lineWidth = Math.max(1.5, r * 0.07 * (1 - ph * 0.7)); ctx.strokeStyle = P[1 + (i % 3)]; ctx.globalAlpha = 0.35 + ph * 0.65; ctx.stroke(); ctx.globalAlpha = 1;
       }
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, -r * 0.18, r * 0.07, 0, TAU); ctx.fill();
+    } else if (s.type === 'cosmic_egg') {
+      // Miniature universe: glowing core + golden constellation web + spiral galaxy + 3 tiny orbiting worlds!
+      var cg = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.85);
+      cg.addColorStop(0, PL.rgba(P[1], 0.95)); cg.addColorStop(0.28, PL.rgba(P[2], 0.45)); cg.addColorStop(0.65, PL.rgba(P[3], 0.2)); cg.addColorStop(1, PL.rgba(P[0], 0));
+      ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 0, r * 0.85, 0, TAU); ctx.fill();
+      // golden constellation threads
+      ctx.strokeStyle = 'rgba(255,241,184,0.42)'; ctx.lineWidth = Math.max(1, r * 0.014);
+      ctx.beginPath();
+      for (i = 0; i < 7; i++) {
+        var d1 = body.dots[i], d2 = body.dots[(i + 1) % 7];
+        ctx.moveTo(d1.x * r * 0.78, d1.y * r * 0.78); ctx.lineTo(d2.x * r * 0.78, d2.y * r * 0.78);
+      }
+      ctx.stroke();
+      // miniature spiral galaxy
+      ctx.save(); ctx.scale(1, 0.58);
+      for (var arm2 = 0; arm2 < 2; arm2++) for (i = 0; i < 42; i++) {
+        var f2 = i / 42, ang2 = f2 * 3.1 * Math.PI + arm2 * Math.PI + rot * TAU * 0.8, rad2 = r * (0.08 + f2 * 0.68);
+        ctx.fillStyle = f2 < 0.2 ? P[1] : (i % 3 === 0 ? P[4] : (i % 2 ? P[2] : P[3]));
+        ctx.beginPath(); ctx.arc(Math.cos(ang2) * rad2, Math.sin(ang2) * rad2, r * (0.042 - f2 * 0.025), 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+      // 3 tiny colorful worlds orbiting inside the glass universe
+      var mw = [[0.46, 0.9, P[3], 0.085], [0.64, -0.65, P[4], 0.07], [0.34, 1.35, P[5], 0.06]];
+      for (i = 0; i < mw.length; i++) {
+        var ma = t * mw[i][1] + i * 2.1, mx = Math.cos(ma) * r * mw[i][0], my = Math.sin(ma) * r * mw[i][0] * 0.62;
+        ctx.fillStyle = mw[i][2]; ctx.beginPath(); ctx.arc(mx, my, r * mw[i][3], 0, TAU); ctx.fill();
+        ctx.lineWidth = Math.max(1, r * 0.018); ctx.strokeStyle = INK; ctx.stroke();
+      }
     }
     for (i = 0; i < body.dots.length; i++) {
       var dd = body.dots[i], tw = 0.5 + 0.5 * Math.sin(t * 2 * dd.s + dd.p);
@@ -326,9 +395,11 @@
     // behind
     if (STARLIKE[type] && haloK > 0) {
       var pulse = 1 + 0.04 * Math.sin(t * 2.2);
-      halo(ctx, r, P[0], (type === 'star' || type === 'antistar' ? 1.65 : 2.1) * pulse * haloK, type === 'white_dwarf' ? 0.6 : 0.5);
+      halo(ctx, r, P[0], (type === 'star' || type === 'antistar' || type === 'dyson_sphere' ? 1.65 : 2.1) * pulse * haloK, type === 'white_dwarf' ? 0.6 : 0.5);
     }
     if (type === 'lava_world' && haloK > 0) halo(ctx, r, '#ff7a3d', 1.22 * haloK, 0.28);
+    if (type === 'living_earth' && haloK > 0) halo(ctx, r, '#7dd3fc', 1.24 * haloK, 0.34);
+    if (type === 'cosmic_egg' && haloK > 0) halo(ctx, r, '#a98bf0', 1.38 * haloK, 0.35);
     if (type === 'pulsar') {
       var ba = Math.sin(rot * TAU) * 0.55, len = r * 2.5 * haloK;
       for (var side = -1; side <= 1; side += 2) {
@@ -344,13 +415,37 @@
     }
     if (s.rings) ringHalf(ctx, r, s.rings, ringScale, false, lw, rot * TAU);
 
+    // Living Earth orbiting moon (behind half)
+    var moonAng = t * 0.95 + s.seed * 0.1, moonFront = Math.sin(moonAng) >= 0;
+    function drawMoon() {
+      var ms = PL.clamp(ringScale, 0, 1.15);
+      if (ms < 0.05) return;
+      var mx = Math.cos(moonAng) * r * 1.56 * ms, my = Math.sin(moonAng) * r * 0.44 * ms, mr = r * 0.24 * ms;
+      ctx.save(); ctx.translate(mx, my);
+      ctx.fillStyle = P[5] || '#d7dce3'; ctx.beginPath(); ctx.arc(0, 0, mr, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#aeb6c2';
+      ctx.beginPath(); ctx.arc(-mr * 0.25, -mr * 0.15, mr * 0.24, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(mr * 0.28, mr * 0.22, mr * 0.17, 0, TAU); ctx.fill();
+      ctx.lineWidth = Math.max(1.6, lw * 0.65); ctx.strokeStyle = INK;
+      ctx.beginPath(); ctx.arc(0, 0, mr, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+    if (type === 'living_earth' && !moonFront) drawMoon();
+
+    // Dyson Sphere back halves of interlocking brass rings
+    if (type === 'dyson_sphere') {
+      dysonRing(ctx, r, ringScale, false, lw, t * 0.7, 0.38, 1.58, 0.34, P[3] || '#d6a650', P[4] || '#6ef2e8');
+      dysonRing(ctx, r, ringScale, false, lw, -t * 0.55 + 1.2, -0.52, 1.44, 0.32, P[5] || '#8c94a3', P[4] || '#6ef2e8');
+      dysonRing(ctx, r, ringScale, false, lw, t * 0.9 + 2.4, 1.18, 1.32, 0.3, P[3] || '#d6a650', '#fff2b0');
+    }
+
     // body
     if (SPHERE[type]) {
       var d = Math.max(8, Math.min(900, Math.round(r * 2 * dpr)));
       if (o.lazy && !body.ready()) { ctx.fillStyle = P[0]; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill(); }
       else ctx.drawImage(body.sphere(d, rot), -r, -r, r * 2, r * 2);
       if (!STARLIKE[type]) highlight(ctx, r, 0.85); else highlight(ctx, r, 0.55);
-      if (type === 'diamond_planet' || type === 'gold_world') {
+      if (type === 'diamond_planet' || type === 'gold_world' || type === 'dyson_sphere') {
         for (var sp = 0; sp < 4; sp++) {
           var dd = body.dots[sp], tw = Math.max(0, Math.sin(t * 1.6 + dd.p * 3));
           if (tw < 0.2) continue;
@@ -359,30 +454,111 @@
         }
       }
       outline(ctx, r, lw);
-    } else if (type === 'black_hole') {
-      var dk = PL.clamp(ringScale, 0, 1.2), ro = r * 2.1 * dk, ri = r * 1.08, kk = 0.27;
-      var bands = [P[3], P[1], P[2]];
+    } else if (type === 'black_hole' || type === 'quasar') {
+      var isQ = type === 'quasar';
+      var dk = PL.clamp(ringScale, 0, 1.2), ro = r * (isQ ? 2.25 : 2.1) * dk, ri = r * 1.06, kk = 0.28;
+      var bands = isQ ? [P[3], P[1], P[2]] : [P[3], P[1], P[2]];
+      if (isQ && haloK > 0) halo(ctx, r, P[1], 2.15 * haloK, 0.45);
+      // Quasar twin vertical relativistic plasma jets!
+      if (isQ && dk > 0.05) {
+        var jLen = r * 2.55 * PL.clamp(dk, 0, 1.1), jw = r * 0.28 * (0.92 + 0.08 * Math.sin(t * 9));
+        for (var js = -1; js <= 1; js += 2) {
+          var jg = ctx.createLinearGradient(0, 0, 0, js * jLen);
+          jg.addColorStop(0, '#ffffff');
+          jg.addColorStop(0.28, PL.rgba(P[4] || '#7de2ff', 0.92));
+          jg.addColorStop(0.68, PL.rgba(P[1], 0.5));
+          jg.addColorStop(1, PL.rgba(P[1], 0));
+          ctx.fillStyle = jg;
+          ctx.beginPath();
+          ctx.moveTo(-jw * 0.45, js * r * 0.7);
+          ctx.lineTo(-jw * 1.25, js * jLen);
+          ctx.lineTo(jw * 1.25, js * jLen);
+          ctx.lineTo(jw * 0.45, js * r * 0.7);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.beginPath();
+          ctx.moveTo(-jw * 0.18, js * r * 0.75);
+          ctx.lineTo(-jw * 0.35, js * jLen * 0.85);
+          ctx.lineTo(jw * 0.35, js * jLen * 0.85);
+          ctx.lineTo(jw * 0.18, js * r * 0.75);
+          ctx.closePath(); ctx.fill();
+        }
+      }
       function disk(front) {
         if (ro <= ri) return;
-        ctx.save(); ctx.beginPath(); if (front) ctx.rect(-ro * 1.3, 0, ro * 2.6, ro); else ctx.rect(-ro * 1.3, -ro, ro * 2.6, ro); ctx.clip();
-        for (var b = 0; b < 3; b++) { var a1 = ro - (ro - ri) * b / 3, a2 = ro - (ro - ri) * (b + 1) / 3; ctx.beginPath(); ctx.ellipse(0, 0, a1, a1 * kk, 0, 0, TAU); ctx.ellipse(0, 0, a2, a2 * kk, 0, 0, TAU, true); ctx.fillStyle = bands[b]; ctx.fill('evenodd'); }
-        ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = Math.max(1, lw * 0.4);
-        for (var q = 0; q < 5; q++) { var rr = PL.lerp(ri, ro, 0.2 + q * 0.15), st = rot * TAU * (1.6 - q * 0.2) + q * 1.3; ctx.beginPath(); ctx.ellipse(0, 0, rr, rr * kk, 0, st, st + 0.7); ctx.stroke(); }
-        ctx.beginPath(); ctx.ellipse(0, 0, ro, ro * kk, 0, 0, TAU); ctx.ellipse(0, 0, ri, ri * kk, 0, 0, TAU); ctx.lineWidth = lw * 0.8; ctx.strokeStyle = INK; ctx.stroke();
+        ctx.save();
+        ctx.beginPath();
+        if (front) ctx.rect(-ro * 1.3, 0, ro * 2.6, ro * 1.3);
+        else ctx.rect(-ro * 1.3, -ro * 1.3, ro * 2.6, ro * 1.3 + 1.5);
+        ctx.clip();
+        for (var b = 0; b < 3; b++) {
+          var a1 = ro - (ro - ri) * b / 3, a2 = ro - (ro - ri) * (b + 1) / 3;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, a1, a1 * kk, 0, 0, TAU);
+          ctx.moveTo(a2, 0);
+          ctx.ellipse(0, 0, a2, a2 * kk, 0, 0, TAU, true);
+          ctx.fillStyle = bands[b];
+          ctx.fill('evenodd');
+        }
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = Math.max(1, lw * 0.4);
+        for (var q = 0; q < 5; q++) {
+          var rr = PL.lerp(ri, ro, 0.2 + q * 0.15), st = rot * TAU * (1.6 - q * 0.2) + q * 1.3;
+          ctx.beginPath(); ctx.ellipse(0, 0, rr, rr * kk, 0, st, st + 0.7); ctx.stroke();
+        }
+        // Separate outer and inner strokes so NO line ever cuts across the right wing!
+        ctx.lineWidth = lw * 0.8; ctx.strokeStyle = INK;
+        ctx.beginPath(); ctx.ellipse(0, 0, ro, ro * kk, 0, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0, 0, ri, ri * kk, 0, 0, TAU); ctx.stroke();
         ctx.restore();
       }
       disk(false);
+      // Continuous 360-degree gravitational lensing ring wrapping completely around the black hole!
       if (dk > 0.05) {
         ctx.save(); ctx.globalAlpha *= PL.clamp(dk, 0, 1);
-        ctx.beginPath(); ctx.arc(0, 0, r * 1.18, Math.PI, TAU); ctx.lineWidth = r * 0.22; ctx.strokeStyle = P[1]; ctx.stroke();
-        ctx.beginPath(); ctx.arc(0, 0, r * 1.18, Math.PI, TAU); ctx.lineWidth = r * 0.08; ctx.strokeStyle = P[2]; ctx.stroke();
-        ctx.beginPath(); ctx.arc(0, 0, r * 1.12, 0.15, Math.PI - 0.15); ctx.lineWidth = r * 0.07; ctx.strokeStyle = P[1]; ctx.stroke();
+        var lrx = r * PL.lerp(1.0, 1.24, dk), lry = r * PL.lerp(1.0, 1.31, dk), loy = -r * 0.04 * dk;
+        ctx.beginPath(); ctx.ellipse(0, loy, lrx, lry, 0, 0, TAU);
+        ctx.fillStyle = P[1]; ctx.fill();
+        ctx.lineWidth = lw * 0.78; ctx.strokeStyle = INK; ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0, loy * 0.55, r * PL.lerp(1.0, 1.14, dk), r * PL.lerp(1.0, 1.19, dk), 0, 0, TAU);
+        ctx.fillStyle = P[2]; ctx.fill();
         ctx.restore();
       }
       ctx.fillStyle = P[0]; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
-      ctx.beginPath(); ctx.arc(0, 0, r * 0.93, 0, TAU); ctx.lineWidth = Math.max(1.5, r * 0.05); ctx.strokeStyle = PL.rgba(P[2], 0.9); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.92, 0, TAU); ctx.lineWidth = Math.max(1.5, r * 0.05); ctx.strokeStyle = PL.rgba(P[2], 0.92); ctx.stroke();
       outline(ctx, r, lw);
       disk(true);
+    } else if (type === 'supernova') {
+      var sk = PL.clamp(ringScale, 0.1, 1.2);
+      if (haloK > 0) halo(ctx, r, P[2], 1.75 * haloK, 0.45);
+      // 3 layered billowing rainbow-pastel shockwave shells
+      var shells = [
+        { rad: 1.18 * sk, col: P[1], a: 0.72, spd: 0.6, k: 7, ph: 0 },
+        { rad: 0.95 * sk, col: P[4], a: 0.78, spd: -0.8, k: 6, ph: 1.5 },
+        { rad: 0.72 * sk, col: P[2], a: 0.85, spd: 1.0, k: 5, ph: 3.1 }
+      ];
+      for (var sh = 0; sh < shells.length; sh++) {
+        var S2 = shells[sh];
+        ctx.beginPath();
+        for (var j = 0; j <= 40; j++) {
+          var th = j / 40 * TAU;
+          var wr = r * S2.rad * (1 + 0.13 * Math.sin(th * S2.k + t * S2.spd + S2.ph) + 0.06 * Math.cos(th * (S2.k - 2) - t * 0.9));
+          ctx[j ? 'lineTo' : 'moveTo'](Math.cos(th) * wr, Math.sin(th) * wr);
+        }
+        ctx.closePath();
+        ctx.fillStyle = PL.rgba(S2.col, S2.a); ctx.fill();
+        ctx.lineWidth = lw * (sh === 0 ? 0.95 : 0.6); ctx.strokeStyle = sh === 0 ? INK : PL.rgba('#ffffff', 0.75); ctx.stroke();
+      }
+      // Radiant golden & pure white core
+      var pulse2 = 1 + 0.08 * Math.sin(t * 4.5);
+      ctx.fillStyle = P[3]; ctx.beginPath(); ctx.arc(0, 0, r * 0.34 * pulse2, 0, TAU); ctx.fill();
+      ctx.fillStyle = P[0]; ctx.beginPath(); ctx.arc(0, 0, r * 0.2 * pulse2, 0, TAU); ctx.fill();
+      ctx.lineWidth = Math.max(1.5, lw * 0.55); ctx.strokeStyle = INK; ctx.stroke();
+      // Twinkling diamond sparkles in the ejecta
+      for (var sn = 0; sn < 8; sn++) {
+        var dd2 = body.dots[sn], tw2 = 0.35 + 0.65 * Math.abs(Math.sin(t * 2.4 + dd2.p * 4));
+        var sx2 = dd2.x * r * 1.15 * sk, sy2 = dd2.y * r * 1.15 * sk, sz2 = r * 0.11 * tw2;
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(sx2, sy2 - sz2); ctx.quadraticCurveTo(sx2, sy2, sx2 + sz2, sy2); ctx.quadraticCurveTo(sx2, sy2, sx2, sy2 + sz2); ctx.quadraticCurveTo(sx2, sy2, sx2 - sz2, sy2); ctx.quadraticCurveTo(sx2, sy2, sx2, sy2 - sz2); ctx.fill();
+      }
     } else if (type === 'asteroid') {
       var ar = rot * TAU * 0.35;
       ctx.save(); lumpPath(ctx, r, body.lumps, ar); ctx.fillStyle = P[0]; ctx.fill(); ctx.clip();
@@ -417,6 +593,14 @@
       highlight(ctx, r, 0.5);
       outline(ctx, r, lw);
     }
+
+    // Front halves of rings / Dyson rings / Earth's moon
+    if (type === 'dyson_sphere') {
+      dysonRing(ctx, r, ringScale, true, lw, t * 0.9 + 2.4, 1.18, 1.32, 0.3, P[3] || '#d6a650', '#fff2b0');
+      dysonRing(ctx, r, ringScale, true, lw, -t * 0.55 + 1.2, -0.52, 1.44, 0.32, P[5] || '#8c94a3', P[4] || '#6ef2e8');
+      dysonRing(ctx, r, ringScale, true, lw, t * 0.7, 0.38, 1.58, 0.34, P[3] || '#d6a650', P[4] || '#6ef2e8');
+    }
+    if (type === 'living_earth' && moonFront) drawMoon();
     if (s.rings) ringHalf(ctx, r, s.rings, ringScale, true, lw, rot * TAU);
     ctx.restore();
   }

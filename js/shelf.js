@@ -16,6 +16,10 @@
     if (spec.rings) e = Math.max(e, spec.rings.outer + 0.04);
     if (PL.isStarlike(spec.type)) e = Math.max(e, spec.type === 'pulsar' ? 1.75 : 1.28);
     if (spec.type === 'black_hole') e = 2.2;
+    if (spec.type === 'quasar') e = 2.35;
+    if (spec.type === 'dyson_sphere') e = 1.75;
+    if (spec.type === 'living_earth') e = 1.72;
+    if (spec.type === 'supernova') e = 1.5;
     if (spec.type === 'comet') e = 2.2;
     if (spec.type === 'lava_world') e = Math.max(e, 1.15);
     return e;
@@ -119,7 +123,10 @@
         if (self.highlight && it.id === self.highlight) { wrap.classList.add('fresh'); freshView = v; }
         items.appendChild(wrap);
         var tag = el('div', 'tag'), sp = el('span');
-        sp.appendChild(el('b', null, it.name)); sp.appendChild(el('small', null, 'by ' + it.author));
+        var prefix = it.badge === 'world_first' ? '\u2605 ' : (it.badge === 'secret' || (PL.TYPE[it.spec.type] && PL.TYPE[it.spec.type].secret)) ? '\u2726 ' : '';
+        if (it.badge === 'world_first') sp.className = 'tag-gold';
+        else if (it.badge === 'secret' || (PL.TYPE[it.spec.type] && PL.TYPE[it.spec.type].secret)) sp.className = 'tag-secret';
+        sp.appendChild(el('b', null, prefix + it.name)); sp.appendChild(el('small', null, 'by ' + it.author));
         tag.appendChild(sp); tags.appendChild(tag);
         self.views.push(v);
         if (self.io) self.io.observe(wrap); else self.visible.add(v);
@@ -166,6 +173,9 @@
     document.getElementById('inName').textContent = it.name;
     document.getElementById('inBy').textContent = 'by ' + it.author + (it.ts ? ' \u00b7 ' + ago(it.ts) : '');
     var chips = document.getElementById('inChips'); chips.innerHTML = '';
+    if (it.badge === 'world_first') chips.appendChild(el('span', 'chip chip-gold', '\u2605 world first'));
+    else if (it.badge === 'unique') chips.appendChild(el('span', 'chip chip-unique', '\u2727 original recipe'));
+    if (PL.TYPE[it.spec.type] && PL.TYPE[it.spec.type].secret) chips.appendChild(el('span', 'chip chip-secret', '\u2726 secret discovery'));
     var cnt = PL.counts(it.spec.ing || []);
     Object.keys(cnt).forEach(function (id) {
       var g = PL.ING_BY[id]; if (!g) return;

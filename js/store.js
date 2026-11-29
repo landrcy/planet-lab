@@ -9,11 +9,13 @@
   var LOCAL_KEY = 'planetlab:shelf:v1', MAX = 500;
 
   function str(v, n) { return typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, n) : ''; }
+  var BADGES = { world_first: 1, secret: 1, unique: 1 };
   function cleanItem(it) {
     if (!it || typeof it !== 'object') return null;
     var id = str(it.id, 40), ts = +it.ts, n = +it.n, spec = PL.cleanSpec(it.spec);
     if (!id || !spec || !isFinite(ts)) return null;
-    return { id: id, n: isFinite(n) ? n | 0 : 0, ts: Math.round(ts), name: str(it.name, 24) || spec.name || 'Unnamed', author: str(it.author, 20) || 'someone', visitor: str(it.visitor, 40), spec: spec };
+    var badge = BADGES[it.badge] ? it.badge : '';
+    return { id: id, n: isFinite(n) ? n | 0 : 0, ts: Math.round(ts), name: str(it.name, 24) || spec.name || 'Unnamed', author: str(it.author, 20) || 'someone', visitor: str(it.visitor, 40), badge: badge, spec: spec };
   }
   function cleanList(a) {
     var seen = {}, out = [];
@@ -49,11 +51,15 @@
       return cleanList(Object.keys(map).map(function (k) { return map[k]; }));
     }
     return {
-      url: url, isTest: url === TEST_URL, visitor: visitorId(),
+      url: url, isTest: url === TEST_URL, forceLocal: forceLocal, visitor: visitorId(),
+      async listWithMode() {
+        if (forceLocal) return { items: lRead(), mode: 'local' };
+        try { var l = await rRead(); lWrite(merge(lRead().filter(function (x) { return x._local; }), l)); return { items: l, mode: 'remote' }; }
+        catch (e) { return { items: lRead(), mode: 'local' }; }
+      },
       async list() {
-        if (forceLocal) return lRead();
-        try { var l = await rRead(); lWrite(merge(lRead().filter(function (x) { return x._local; }), l)); return l; }
-        catch (e) { return lRead(); }
+        var r = await this.listWithMode();
+        return r.items;
       },
       async add(rec) {
         var mine = cleanItem(Object.assign({ id: uid(), ts: Date.now(), n: 0, visitor: visitorId() }, rec));

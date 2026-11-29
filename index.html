@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=1" />
+  <link rel="stylesheet" href="css/style.css?v=2" />
 </head>
 <body class="is-title">
   <canvas id="stage" aria-label="Planet Lab bench"></canvas>
@@ -35,7 +35,7 @@
   </header>
 
   <aside id="contents" aria-live="polite">
-    <div class="contents-head">in the beaker</div>
+    <div class="contents-head"><span>in the beaker</span><span id="scoopCount">0 / 16</span></div>
     <div class="scoops" id="scoops"></div>
     <ul id="contentsList"></ul>
     <div class="swirl-meter"><span>swirl</span><div class="meter"><i id="swirlFill"></i></div></div>
@@ -48,6 +48,12 @@
     <div class="swatches" id="swatches"></div>
     <div class="fact" id="fact"></div>
   </footer>
+
+  <!-- World-first / Secret / Never-made-before celebration banner -->
+  <div id="celebBanner" hidden aria-live="polite">
+    <div class="celeb-title" id="celebTitle"></div>
+    <div class="celeb-sub" id="celebSub"></div>
+  </div>
 
   <!-- Result card -->
   <div id="card" class="card" hidden>
@@ -74,10 +80,12 @@
     <div class="sheet">
       <div class="sheet-head">
         <h2>discovery book</h2>
-        <div class="sheet-sub" id="bookSub">0 / 21 found</div>
+        <div class="sheet-sub" id="bookSub">0 / 26 found</div>
         <button class="pill" id="bookClose">close</button>
       </div>
       <div class="book-grid" id="bookGrid"></div>
+      <div class="book-sec-head" id="secretHead"><span>&#10022; secret discoveries</span><small id="secretSub">0 / 5 found</small></div>
+      <div class="book-grid" id="secretGrid"></div>
     </div>
   </div>
 
@@ -114,13 +122,14 @@
 
   <div id="toast" role="status"></div>
 
-  <script src="js/util.js?v=1"></script>
-  <script src="js/data.js?v=1"></script>
-  <script src="js/sfx.js?v=1"></script>
-  <script src="js/body.js?v=1"></script>
-  <script src="js/beaker.js?v=1"></script>
-  <script src="js/store.js?v=1"></script>
-  <script src="js/shelf.js?v=1"></script>
-  <script src="js/app.js?v=1"></script>
+  <script src="js/util.js?v=2"></script>
+  <script src="js/data.js?v=2"></script>
+  <script src="js/sfx.js?v=2"></script>
+  <script src="js/body.js?v=2"></script>
+  <script src="js/beaker.js?v=2"></script>
+  <script src="js/fx.js?v=2"></script>
+  <script src="js/store.js?v=2"></script>
+  <script src="js/shelf.js?v=2"></script>
+  <script src="js/app.js?v=2"></script>
 </body>
 </html>
