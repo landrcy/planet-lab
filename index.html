@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Planet Lab</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css?v=1" />
+</head>
+<body class="is-title">
+  <canvas id="stage" aria-label="Planet Lab bench"></canvas>
+
+  <!-- Title -->
+  <section id="title" aria-label="Title">
+    <h1 id="titleWord" aria-label="planet lab"></h1>
+    <div class="title-actions">
+      <button class="pill pill-dark pill-big" id="startBtn">start mixing</button>
+      <button class="pill pill-big" id="titleLabBtn">the lab</button>
+    </div>
+  </section>
+
+  <!-- Bench HUD -->
+  <header id="topbar">
+    <button id="logo" aria-label="planet lab">planet lab</button>
+    <nav class="pills">
+      <button class="pill" id="swirlBtn" title="Hold to swirl">swirl</button>
+      <button class="pill" id="pourBtn" disabled>pour</button>
+      <button class="pill" id="emptyBtn" disabled>empty</button>
+      <button class="pill" id="bookBtn">book <span class="badge" id="bookCount">0</span></button>
+      <button class="pill" id="labBtn">the lab</button>
+    </nav>
+  </header>
+
+  <aside id="contents" aria-live="polite">
+    <div class="contents-head">in the beaker</div>
+    <div class="scoops" id="scoops"></div>
+    <ul id="contentsList"></ul>
+    <div class="swirl-meter"><span>swirl</span><div class="meter"><i id="swirlFill"></i></div></div>
+  </aside>
+
+  <div id="hint">drag in circles around the beaker to swirl</div>
+
+  <footer id="panel">
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div class="swatches" id="swatches"></div>
+    <div class="fact" id="fact"></div>
+  </footer>
+
+  <!-- Result card -->
+  <div id="card" class="card" hidden>
+    <div class="card-kicker" id="cardKicker">new discovery!</div>
+    <div class="card-type" id="cardType">gas giant</div>
+    <div class="card-name" id="cardName">Velora</div>
+    <div class="card-desc" id="cardDesc"></div>
+    <div class="card-actions" id="cardActions"></div>
+  </div>
+
+  <!-- Name form -->
+  <div id="nameCard" class="card" hidden>
+    <div class="card-type">put it in the lab</div>
+    <label class="field"><span>name</span><input id="planetName" maxlength="24" autocomplete="off" /></label>
+    <label class="field"><span>made by</span><input id="authorName" maxlength="20" autocomplete="off" placeholder="your name" /></label>
+    <div class="card-actions">
+      <button class="pill" id="nameBack">back</button>
+      <button class="pill pill-dark" id="nameSave">set it down</button>
+    </div>
+  </div>
+
+  <!-- Discovery book -->
+  <div id="book" class="modal" hidden>
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>discovery book</h2>
+        <div class="sheet-sub" id="bookSub">0 / 21 found</div>
+        <button class="pill" id="bookClose">close</button>
+      </div>
+      <div class="book-grid" id="bookGrid"></div>
+    </div>
+  </div>
+
+  <!-- The Lab (shared shelf) -->
+  <section id="lab" hidden>
+    <div class="lab-inner">
+      <h2 class="lab-title">the lab</h2>
+      <div class="lab-bar">
+        <div class="seg" role="tablist">
+          <button class="seg-btn on" data-filter="all">everyone</button>
+          <button class="seg-btn" data-filter="mine">mine</button>
+        </div>
+        <span class="lab-count" id="labCount"></span>
+        <button class="pill pill-dark" id="labBack">back to mixing</button>
+      </div>
+      <div id="shelves"></div>
+      <p class="lab-foot">sounds from <a href="https://bigsoundbank.com" target="_blank" rel="noopener">BigSoundBank</a> · Joseph Sardin</p>
+    </div>
+  </section>
+
+  <!-- Inspect a shelf item -->
+  <div id="inspect" class="modal" hidden>
+    <div class="sheet sheet-inspect">
+      <canvas id="inspectCanvas" width="420" height="420"></canvas>
+      <div class="inspect-info">
+        <div class="card-type" id="inType"></div>
+        <div class="card-name" id="inName"></div>
+        <div class="in-by" id="inBy"></div>
+        <div class="chips" id="inChips"></div>
+        <button class="pill" id="inspectClose">close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" role="status"></div>
+
+  <script src="js/util.js?v=1"></script>
+  <script src="js/data.js?v=1"></script>
+  <script src="js/sfx.js?v=1"></script>
+  <script src="js/body.js?v=1"></script>
+  <script src="js/beaker.js?v=1"></script>
+  <script src="js/store.js?v=1"></script>
+  <script src="js/shelf.js?v=1"></script>
+  <script src="js/app.js?v=1"></script>
+</body>
+</html>

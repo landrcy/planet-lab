@@ -1,0 +1,817 @@
+/* Planet Lab: the bench. Title, mixing, swirling, pouring, forming, pegging, and the trip to the lab. */
+(function () {
+  'use strict';
+  const PL = window.PL, E = PL.E, INK = PL.INK, TAU = PL.TAU, sfx = PL.sfx;
+  const clamp = PL.clamp, lerp = PL.lerp, seg = PL.seg;
+  const $ = (id) => document.getElementById(id);
+  const body = document.body;
+  const cv = $('stage'), ctx = cv.getContext('2d');
+  const store = PL.openStore();
+  const shelf = new PL.Shelf({ visitor: store.visitor });
+  const beaker = new PL.Beaker();
+
+  let W = 0, H = 0, DPR = 1, T = performance.now() / 1000, lastT = T;
+  let mode = 'title', mt0 = T;
+  const mt = () => T - mt0;
+  function setMode(m) { mode = m; mt0 = T; }
+
+  // ---------------------------------------------------------------- layout
+  const L = {};
+  function layout() {
+    L.title = { x: W / 2, y: H * 0.655, h: Math.max(150, Math.min(H * 0.3, 270, W * 0.26)), th: 0 };
+    const bh = Math.max(220, Math.min(440, (H - 330) / 0.95, W * 0.36));
+    L.bench = { x: W / 2, y: 96 + (H - 310) / 2, h: bh, th: 0 };
+    L.away = { x: W * 0.5, y: H + bh * 0.95, h: bh * 0.85, th: 0.25 };
+    L.R0 = Math.max(80, Math.min(H * 0.17, W * 0.12, 165));
+    L.pourH = Math.min(bh * 0.82, H * 0.32);
+  }
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    layout();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------------------------------------------------------------- beaker pose + springs
+  const pose = Object.assign({}, L.title);
+  let ret = null; // tween back to the bench
+  const thS = new PL.Spring(0, 150, 7);     // beaker tilt jiggle
+  const sq = new PL.Spring(0, 320, 10);     // beaker squash
+  const wob = { x: 0, y: 0, th: 0 };
+  let drain = null;
+  function lerpPose(a, b, k) { return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), h: lerp(a.h, b.h, k), th: lerp(a.th, b.th, k) }; }
+  function setPose(p) { pose.x = p.x; pose.y = p.y; pose.h = p.h; pose.th = p.th; }
+  function vortexWorld() { return beaker.toWorld(0, (beaker.levelY() + beaker.bot) / 2, pose.x + wob.x, pose.y + wob.y, pose.h); }
+  function startDrain(dur, then) { drain = { t0: T, v0: beaker.volume, dur: dur, then: then }; }
+
+  // ---------------------------------------------------------------- particles & fx
+  const parts = [], rings = [], blobs = [];
+  let flash = 0, shake = 0;
+  function burst(x, y, cols, n, o) {
+    o = o || {};
+    for (let i = 0; i < n; i++) {
+      const a = o.up ? -Math.PI / 2 + (Math.random() - 0.5) * (o.spread || 2.2) : Math.random() * TAU;
+      const sp = (o.speed || 500) * (0.35 + Math.random() * 0.75);
+      parts.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: (o.size || 9) * (0.5 + Math.random() * 0.8), c: cols[(Math.random() * cols.length) | 0], life: (o.life || 1.1) * (0.6 + Math.random() * 0.6), max: 0, g: o.g == null ? 900 : o.g, star: o.star && Math.random() < 0.6, drag: o.drag || 0.6 });
+      parts[parts.length - 1].max = parts[parts.length - 1].life;
+    }
+  }
+  function ring(x, y, r0, r1, dur, lw) { rings.push({ x: x, y: y, r0: r0, r1: r1, t0: T, dur: dur, lw: lw || 5 }); }
+  function sparkle(c, x, y, s) { c.beginPath(); c.moveTo(x, y - s); c.quadraticCurveTo(x, y, x + s, y); c.quadraticCurveTo(x, y, x, y + s); c.quadraticCurveTo(x, y, x - s, y); c.quadraticCurveTo(x, y, x, y - s); c.closePath(); }
+
+  // ---------------------------------------------------------------- audio
+  sfx.init();
+  let audioKicked = false;
+  function kickAudio() { sfx.init(); audioKicked = true; }
+  document.addEventListener('pointerdown', kickAudio, true);
+  document.addEventListener('keydown', kickAudio, true);
+  let lastPop = 0;
+  function popCb() {
+    if (shelf.open || (mode !== 'bench' && mode !== 'title')) return;
+    if (T - lastPop < 0.11) return; lastPop = T;
+    sfx.play('pop', { vol: (mode === 'title' ? 0.03 : 0.06) + Math.random() * 0.05, rate: 1.45 + Math.random() * 0.6, jitter: 0 });
+  }
+  const tap = () => sfx.play('tap', { vol: 0.4 });
+
+  // ---------------------------------------------------------------- discovery book
+  const BOOK_KEY = 'planetlab:book';
+  let found;
+  try { found = new Set((JSON.parse(localStorage.getItem(BOOK_KEY)) || []).filter((t) => PL.TYPE[t])); } catch (e) { found = new Set(); }
+  function saveBook() { try { localStorage.setItem(BOOK_KEY, JSON.stringify([...found])); } catch (e) {} }
+  function badge(bump) {
+    const b = $('bookCount'); b.textContent = found.size;
+    if (bump) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+  }
+  function discover(t) { if (found.has(t)) return false; found.add(t); saveBook(); badge(true); return true; }
+  badge(false);
+
+  // ---------------------------------------------------------------- title
+  const titleWord = $('titleWord'), logo = $('logo'), titleEl = $('title');
+  const chars = [];
+  'planet lab'.split('').forEach((c) => {
+    if (c === ' ') { const s = document.createElement('span'); s.className = 'sp'; titleWord.appendChild(s); return; }
+    const s = document.createElement('span'); s.className = 'ch'; s.textContent = c;
+    const o = { el: s, i: chars.length, y: new PL.Spring(-H * 0.75, 110, 8.5), q: new PL.Spring(0, 300, 9), r: new PL.Spring(0, 200, 8), delay: 0.15 + chars.length * 0.075 };
+    s.addEventListener('pointerenter', () => poke(o, 1));
+    s.addEventListener('pointerdown', () => poke(o, 1.8));
+    titleWord.appendChild(s); chars.push(o);
+  });
+  function poke(o, k) {
+    if (mode !== 'title') return;
+    o.q.kick(3.2 * k); o.r.kick((Math.random() < 0.5 ? -1 : 1) * 80 * k); o.y.kick(-260 * k);
+    sfx.play('pop', { vol: 0.32, rate: 0.82 + o.i * 0.07, jitter: 0.02 });
+  }
+  let flip = null;
+  function updateChars(dt) {
+    const settle = mode === 'title' ? 1 : Math.max(0, 1 - mt() * 3);
+    chars.forEach((o) => {
+      if (T - mt0Load > o.delay) o.y.target = 0;
+      o.y.step(dt); o.q.step(dt); o.r.step(dt);
+      const bob = Math.sin(T * 1.7 + o.i * 0.62) * 5 * settle, rr = Math.sin(T * 1.3 + o.i) * 1.2 * settle;
+      o.el.style.transform = 'translateY(' + (o.y.x + bob).toFixed(1) + 'px) rotate(' + (o.r.x + rr).toFixed(2) + 'deg) scale(' + (1 + o.q.x).toFixed(3) + ',' + (1 - o.q.x).toFixed(3) + ')';
+    });
+    if (flip) {
+      const k = E.inOut(seg(mt(), 0, 0.8)), kb = E.back(seg(mt(), 0, 0.8));
+      const s = lerp(1, flip.s, k);
+      titleWord.style.transform = 'translate(' + (flip.dx * kb).toFixed(1) + 'px,' + (flip.dy * k).toFixed(1) + 'px) scale(' + s.toFixed(4) + ')';
+      titleWord.style.opacity = String(1 - seg(mt(), 0.62, 0.85));
+    }
+  }
+  const mt0Load = T;
+
+  // Orbiting models on the title screen.
+  const orbiters = [
+    { type: 'gas_giant', seed: 4321, r: 36, a0: 0.3 },
+    { type: 'star', seed: 991, r: 28, a0: 1.9 },
+    { type: 'black_hole', seed: 77, r: 20, a0: 3.4 },
+    { type: 'ocean_planet', seed: 5150, r: 25, a0: 4.6 }
+  ].map((o) => Object.assign(o, { body: new PL.Body(PL.presetSpec(o.type, o.seed)) }));
+  function orbitPos(o) {
+    const out = mode === 'intro' ? E.in(seg(mt(), 0, 0.6)) : 0;
+    const a = o.a0 + (T - mt0Load) * 0.16, rx = Math.min(W * 0.38, Math.max(pose.h * 1.35, 330)) * (1 + out * 1.4), ry = pose.h * 0.36 * (1 + out);
+    const d = Math.sin(a);
+    return { x: pose.x + Math.cos(a) * rx, y: pose.y - pose.h * 0.06 + d * ry, s: 0.82 + 0.22 * d, front: d > 0, alpha: 1 - out };
+  }
+  function drawOrbiters(front) {
+    if (mode !== 'title' && mode !== 'intro') return;
+    orbiters.forEach((o) => {
+      const p = orbitPos(o); if (p.front !== front || p.alpha <= 0.01) return;
+      PL.drawBody(ctx, o.body, p.x, p.y, o.r * p.s, { t: T, dpr: DPR, lw: 3, halo: 0.8, alpha: p.alpha, lazy: true });
+    });
+  }
+
+  // Title beaker: a few colours, swirling on their own, with an occasional fresh scoop dropped in.
+  ['plasma', 'nebula', 'methane', 'light'].forEach((id, i) => beaker.add(id, [-0.1, 0.09, -0.03, 0.12][i]));
+  beaker.drops.length = 0;
+  let titleDropT = T + 2.2;
+  const TITLE_POOL = PL.ING.filter((g) => g.id !== 'antimatter').map((g) => g.id);
+
+  function startIntro() {
+    if (mode !== 'title') return;
+    const a = titleWord.getBoundingClientRect(), b = logo.getBoundingClientRect();
+    const tf = parseFloat(getComputedStyle(titleWord).fontSize), lf = parseFloat(getComputedStyle(logo).fontSize);
+    const s = lf / tf;
+    flip = { s: s, dx: b.left - a.left + 2, dy: b.top + b.height / 2 - a.height * s / 2 - a.top };
+    setMode('intro');
+    body.classList.remove('is-title');
+    sfx.play('whoosh', { vol: 0.4 });
+    if (beaker.volume > 0) { startDrain(0.75, null); sfx.play('drain', { vol: 0.35, duration: 1.1, rate: 1.15 }); }
+    blobs.length = 0;
+  }
+
+  // ---------------------------------------------------------------- HUD
+  const tabsEl = $('tabs'), swEl = $('swatches'), factEl = $('fact'), scoopsEl = $('scoops'), listEl = $('contentsList');
+  const swirlFill = $('swirlFill'), pourBtn = $('pourBtn'), emptyBtn = $('emptyBtn'), swirlBtn = $('swirlBtn'), hintEl = $('hint');
+  let tab = 'basics';
+  PL.TABS.forEach((t) => {
+    const b = document.createElement('button'); b.className = 'tab' + (t.id === tab ? ' on' : ''); b.textContent = t.name; b.dataset.tab = t.id;
+    b.addEventListener('click', () => { if (tab === t.id) return; tab = t.id; tap(); tabsEl.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b)); buildSwatches(); });
+    tabsEl.appendChild(b);
+  });
+  function buildSwatches() {
+    swEl.innerHTML = '';
+    PL.ING.filter((g) => g.tab === tab).forEach((g, i) => {
+      const b = document.createElement('button'); b.className = 'sw in'; b.style.animationDelay = (i * 0.035) + 's'; b.dataset.id = g.id;
+      const box = document.createElement('div'); box.className = 'sw-box';
+      const fill = document.createElement('div'); fill.className = 'sw-fill'; fill.style.background = g.css;
+      box.appendChild(fill); b.appendChild(box);
+      const n = document.createElement('div'); n.className = 'sw-name'; n.textContent = g.name; b.appendChild(n);
+      b.addEventListener('click', () => addIngredient(g.id, b));
+      b.addEventListener('pointerenter', () => { factEl.textContent = g.fact; });
+      b.addEventListener('pointerleave', () => { factEl.textContent = ''; });
+      b.addEventListener('animationend', () => b.classList.remove('in'), { once: true });
+      swEl.appendChild(b);
+    });
+  }
+  buildSwatches();
+  for (let i = 0; i < beaker.max; i++) scoopsEl.appendChild(document.createElement('i'));
+
+  const inflight = () => blobs.filter((b) => !b.title).length;
+  function refreshHud() {
+    const ids = beaker.contents.concat(blobs.filter((b) => !b.title).map((b) => b.id));
+    [...scoopsEl.children].forEach((d, i) => {
+      const id = ids[i];
+      d.style.background = id ? PL.ING_BY[id].color : '#fff';
+      d.classList.toggle('full', !!id);
+    });
+    listEl.innerHTML = '';
+    if (!beaker.contents.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'empty'; listEl.appendChild(li); }
+    const cnt = PL.counts(beaker.contents);
+    Object.keys(cnt).forEach((id) => {
+      const g = PL.ING_BY[id], li = document.createElement('li'), sw = document.createElement('i');
+      sw.style.background = g.css; li.appendChild(sw); li.appendChild(document.createTextNode(g.name));
+      if (cnt[id] > 1) { const bb = document.createElement('b'); bb.textContent = '\u00d7' + cnt[id]; li.appendChild(bb); }
+      listEl.appendChild(li);
+    });
+    const can = mode === 'bench' && beaker.contents.length > 0 && !inflight();
+    pourBtn.disabled = !can; emptyBtn.disabled = !can;
+  }
+  let readyOn = false, hintText = '', hintOn = false, lastInteract = T;
+  function hudFrame() {
+    swirlFill.style.width = (clamp(beaker.swirl / 1.2, 0, 1) * 100).toFixed(1) + '%';
+    const ready = mode === 'bench' && beaker.contents.length >= 2 && beaker.swirl >= 0.5 && !inflight();
+    if (ready !== readyOn) { readyOn = ready; pourBtn.classList.toggle('ready', ready); }
+    let h = '';
+    if (mode === 'bench' && !inflight() && T - lastInteract > 1.2) {
+      if (!beaker.contents.length) h = 'tap an ingredient to drop it in';
+      else if (beaker.contents.length >= 2 && beaker.swirl < 0.15 && !drag.on) h = 'drag in circles around the beaker to swirl (or hold space)';
+    }
+    if (h && h !== hintText) { hintText = h; hintEl.textContent = h; }
+    if (!!h !== hintOn) { hintOn = !!h; hintEl.classList.toggle('show', hintOn); }
+  }
+
+  function toast(msg, ms) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms || 2400);
+  }
+
+  // ---------------------------------------------------------------- ingredients
+  function addIngredient(id, srcEl) {
+    if (mode !== 'bench') return;
+    lastInteract = T;
+    const g = PL.ING_BY[id];
+    if (beaker.contents.length + inflight() >= beaker.max) {
+      thS.kick(1.6); sq.kick(-1); sfx.play('tap', { vol: 0.5 });
+      toast('the beaker is full. swirl it and pour!');
+      return;
+    }
+    sfx.play('pop', { vol: 0.5, rate: 1.05 });
+    srcEl.classList.remove('wiggle'); void srcEl.offsetWidth; srcEl.classList.add('wiggle');
+    const r = srcEl.querySelector('.sw-box').getBoundingClientRect();
+    blobs.push({ id: id, g: g, x0: r.left + r.width / 2, y0: r.top + r.height / 2, t0: T, dur: 0.58, xl: (Math.random() - 0.5) * 0.3, r: 17, px: 0, py: 0, title: false });
+    refreshHud();
+  }
+  function dropTitleBlob() {
+    const id = TITLE_POOL[(Math.random() * TITLE_POOL.length) | 0], g = PL.ING_BY[id];
+    const xl = (Math.random() - 0.5) * 0.26, p = beaker.toWorld(xl, beaker.top, pose.x, pose.y, pose.h);
+    blobs.push({ id: id, g: g, x0: p[0] + (Math.random() - 0.5) * 60, y0: -40, t0: T, dur: 0.85, xl: xl, r: 12, px: 0, py: 0, title: true, fall: true });
+  }
+  function blobPos(b, u) {
+    const end = beaker.toWorld(b.xl, beaker.top - 0.02, pose.x + wob.x, pose.y + wob.y, pose.h);
+    if (b.fall) return [lerp(b.x0, end[0], u), lerp(b.y0, end[1], u * u)];
+    const dist = Math.hypot(end[0] - b.x0, end[1] - b.y0), arc = Math.min(240, 80 + dist * 0.45);
+    const k = E.inOut(u) * 0.35 + u * 0.65;
+    return [lerp(b.x0, end[0], k), lerp(b.y0, end[1], k) - arc * 4 * u * (1 - u)];
+  }
+  function arrive(b) {
+    if (b.title) {
+      if (beaker.full()) return;
+      beaker.add(b.id, b.xl); sq.kick(0.6);
+      sfx.play('plop', { vol: 0.16 });
+      return;
+    }
+    const hadAnti = beaker.contents.indexOf('antimatter') >= 0, hadMatter = beaker.contents.some((x) => x !== 'antimatter');
+    beaker.add(b.id, b.xl);
+    sq.kick(1.3); thS.kick((Math.random() - 0.5) * 0.8);
+    const pan = clamp((pose.x / W) * 2 - 1, -1, 1) * 0.3;
+    sfx.play('plop', { vol: 0.7, pan: pan });
+    if (b.g.snd === 'fizz') sfx.play('fizz', { vol: 0.24, delay: 0.06, duration: 1.3, fadeIn: 0.05 });
+    else if (b.g.snd === 'ice') sfx.play('ice', { vol: 0.5, delay: 0.03 });
+    else if (b.g.snd === 'metal') sfx.play('clink', { vol: 0.38, delay: 0.04 });
+    if (b.g.sparkle) sfx.play('chime', { vol: 0.08, rate: 1.5, delay: 0.05 });
+    if ((b.id === 'antimatter' && hadMatter) || (b.id !== 'antimatter' && hadAnti)) { boom(); return; }
+    refreshHud();
+  }
+
+  // ---------------------------------------------------------------- swirling
+  const drag = { on: false, lastA: 0, lastT: 0, om: 0, lastMove: -9 };
+  let holdSwirl = false;
+  cv.addEventListener('pointerdown', (e) => {
+    if (mode !== 'bench' || !beaker.contents.length) return;
+    drag.on = true; lastInteract = T;
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    const c = vortexWorld();
+    drag.lastA = Math.atan2(e.clientY - c[1], e.clientX - c[0]); drag.lastT = e.timeStamp; drag.om = 0;
+    cv.classList.add('grabbing');
+  });
+  cv.addEventListener('pointermove', (e) => {
+    cv.classList.toggle('grab', mode === 'bench' && beaker.contents.length > 0);
+    if (!drag.on) return;
+    const c = vortexWorld(), dx = e.clientX - c[0], dy = e.clientY - c[1], a = Math.atan2(dy, dx);
+    let da = a - drag.lastA; da -= Math.round(da / TAU) * TAU;
+    const dt = Math.max(1 / 240, (e.timeStamp - drag.lastT) / 1000);
+    if (Math.hypot(dx, dy) > 18) { drag.om = lerp(drag.om, da / dt, Math.min(1, dt * 10)); drag.lastMove = T; }
+    drag.lastA = a; drag.lastT = e.timeStamp; lastInteract = T;
+    thS.kick(clamp(e.movementX || 0, -40, 40) * 0.0035);
+  });
+  function endDrag() { drag.on = false; cv.classList.remove('grabbing'); }
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+  function swirlOn() { if (mode !== 'bench' || !beaker.contents.length) return; holdSwirl = true; swirlBtn.classList.add('on'); lastInteract = T; }
+  function swirlOff() { holdSwirl = false; swirlBtn.classList.remove('on'); }
+  swirlBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); swirlOn(); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => swirlBtn.addEventListener(ev, swirlOff));
+
+  // ---------------------------------------------------------------- empty / boom
+  function emptyBeaker() {
+    if (mode !== 'bench' || !beaker.contents.length) return;
+    setMode('drain'); body.classList.add('is-busy'); swirlOff();
+    sfx.play('drain', { vol: 0.5, duration: 1.4 });
+    startDrain(1.0, () => { refreshHud(); setMode('bench'); body.classList.remove('is-busy'); refreshHud(); });
+  }
+  function boom() {
+    setMode('boom'); body.classList.add('is-busy'); swirlOff(); endDrag();
+    const c = vortexWorld(), cols = beaker.contents.map((id) => PL.ING_BY[id].color).concat(['#ffffff', '#ff3fb4', '#fff3b8']);
+    flash = 1; shake = 1;
+    sfx.play('boom', { vol: 0.85, jitter: 0 }); sfx.play('firecracker', { vol: 0.3, delay: 0.1 });
+    burst(c[0], c[1], cols, 56, { speed: 1000, size: 12, life: 1.4 });
+    ring(c[0], c[1], 20, Math.max(W, H) * 0.6, 0.9, 10); ring(c[0], c[1], 10, 260, 0.6, 6);
+    beaker.reset(); blobs.length = 0; refreshHud();
+    const isNew = discover('annihilation'), t = PL.TYPE.annihilation;
+    setTimeout(() => {
+      if (isNew) sfx.play('chime', { vol: 0.45 });
+      showCard({ kicker: isNew ? 'new discovery!' : '', type: t.name, desc: t.desc, actions: [['clean up', true, () => { hideCard(); toBench(); }]] });
+      setMode('boomcard');
+    }, 1100);
+  }
+
+  // ---------------------------------------------------------------- pour
+  let P = null;
+  function posForSpout(SP, h, th) {
+    const c = Math.cos(th), s = Math.sin(th), lx = beaker.spout[0], ly = beaker.spout[1];
+    return { x: SP.x - (lx * c - ly * s) * h, y: SP.y - (lx * s + ly * c) * h, h: h, th: th };
+  }
+  function minY(p) { const c = Math.cos(p.th), s = Math.sin(p.th); let m = Infinity; beaker.poly.forEach((q) => { m = Math.min(m, p.y + (q[0] * s + q[1] * c) * p.h); }); return m; }
+  function areaToHeight(f) {
+    if (f <= 0) return 0; if (f >= 1) return 1;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2, d = 1 - 2 * m, a = (Math.acos(d) - d * Math.sqrt(1 - d * d)) / Math.PI; if (a < f) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  }
+  function startPour() {
+    if (mode !== 'bench' || !beaker.contents.length || inflight()) return;
+    swirlOff(); endDrag();
+    const list = beaker.contents.slice(), bands = beaker.pourBands();
+    const spec = PL.makeSpec(list, beaker.swirl, beaker.mixAmount(), bands);
+    if (spec.type === 'annihilation') { boom(); return; }
+    const R = L.R0 * (0.6 + 0.45 * spec.size), h = L.pourH;
+    const S = { x: W * 0.44, y: H * 0.58 }, SP = { x: S.x + R * 0.08, y: S.y - R - Math.max(70, R * 0.55) };
+    const top = Math.min(minY(posForSpout(SP, h, -1.45)), minY(posForSpout(SP, h, -1.85)));
+    if (top < 24) { S.y += 24 - top; SP.y += 24 - top; }
+    P = {
+      spec: spec, body: new PL.Body(spec, { hi: true }), bands: bands.length ? bands : [beaker.base || '#ffffff'], list: list,
+      R: R, S: S, SP: SP, h: h, from: Object.assign({}, pose), V0: beaker.volume, fh: 0, pos: { x: S.x, y: S.y }, tilt: 0, ringScale: 0, halo: 0,
+      bsq: new PL.Spring(0, 220, 8), formed: false, formT: 0, rot: 0, scale: 1, alpha: 1, peg: null, pegged: false, len: Math.max(R * 0.55, 26), flags: {}
+    };
+    beaker.pourMode = true;
+    setMode('pour'); body.classList.add('is-busy');
+    sfx.play('whoosh', { vol: 0.25, rate: 0.9 });
+  }
+  function once(key, fn) { if (!P.flags[key]) { P.flags[key] = 1; fn(); } }
+
+  function updatePour(dt) {
+    const m = mt();
+    if (m < 1.0) {
+      const k = E.inOut(seg(m, 0, 1.0)), th = lerp(P.from.th, -1.45, k), h = lerp(P.from.h, P.h, k), tgt = posForSpout(P.SP, h, th);
+      setPose({ x: lerp(P.from.x, tgt.x, k), y: lerp(P.from.y, tgt.y, k), h: h, th: th });
+    } else if (m < 4.4) {
+      const f = seg(m, 1.0, 4.4);
+      setPose(posForSpout(P.SP, P.h, lerp(-1.45, -1.85, E.inOut(f))));
+      beaker.volume = P.V0 * (1 - f);
+      P.fh = areaToHeight(f);
+      once('pour', () => sfx.play('pour', { vol: 0.55, duration: 3.5, fadeIn: 0.12 }));
+      // splashes where the stream lands
+      if (m < 4.3 && Math.random() < dt * 22) {
+        const sy = P.S.y + P.R - 2 * P.R * P.fh, col = P.bands[Math.min(P.bands.length - 1, Math.floor(P.fh * P.bands.length))];
+        burst(P.SP.x, sy, [col], 1, { up: true, spread: 1.6, speed: 260, size: 5, life: 0.5, g: 1400 });
+      }
+    } else {
+      once('form', () => {
+        P.fh = 1; P.formed = true; P.formT = T; beaker.volume = 0;
+        P.endPose = Object.assign({}, pose);
+        P.body.ensure();
+        P.bsq.kick(4.5);
+        ring(P.S.x, P.S.y, P.R * 1.02, P.R * 1.7, 0.6, 6);
+        sfx.play('cork', { vol: 0.6 });
+        burst(P.S.x, P.S.y - P.R * 0.6, ['#ffffff'].concat(P.spec.pal.slice(0, 3)), 14, { up: true, speed: 420, size: 6, life: 0.7, star: true });
+      });
+      once('reset', () => { beaker.reset(); });
+      const k = E.inOut(seg(m, 4.45, 5.5));
+      setPose(lerpPose(P.endPose, L.away, k));
+      const km = E.inOut(seg(m, 4.6, 5.6));
+      P.pos.x = lerp(P.S.x, W / 2, km); P.pos.y = lerp(P.S.y, Math.min(H * 0.42, H - 330), km);
+      P.ringScale = E.elastic(seg(m, 4.7, 6.3));
+      P.halo = E.out(seg(m, 4.5, 5.5));
+      if (m > 4.7) once('whoosh', () => { if (P.spec.rings || P.spec.type === 'black_hole' || P.spec.type === 'comet' || PL.isStarlike(P.spec.type)) sfx.play('whoosh', { vol: 0.35 }); });
+      if (m > 5.9) showResult(false);
+    }
+  }
+
+  // ---------------------------------------------------------------- result / peg / name / save / toss
+  const card = $('card'), nameCard = $('nameCard');
+  function showCard(o) {
+    $('cardKicker').textContent = o.kicker || '';
+    $('cardType').textContent = o.type;
+    const cn = $('cardName'); cn.textContent = o.name || ''; cn.hidden = !o.name;
+    $('cardDesc').textContent = o.desc || '';
+    const acts = $('cardActions'); acts.innerHTML = '';
+    o.actions.forEach((a) => {
+      const b = document.createElement('button'); b.className = 'pill' + (a[1] ? ' pill-dark' : ''); b.textContent = a[0];
+      b.addEventListener('click', () => { tap(); a[2](); });
+      acts.appendChild(b);
+    });
+    card.hidden = false; card.style.animation = 'none'; void card.offsetWidth; card.style.animation = '';
+  }
+  function hideCard() { card.hidden = true; }
+  function typeLabel(spec) {
+    const t = PL.TYPE[spec.type];
+    if (spec.type === 'star' && spec.variant) return spec.variant + ' star';
+    return t.name + (spec.rings ? ' with rings' : '');
+  }
+  function showResult(again) {
+    setMode('result');
+    const isNew = !again && discover(P.spec.type);
+    if (isNew) {
+      sfx.play('chime', { vol: 0.45 });
+      burst(P.pos.x, P.pos.y - P.R * 0.4, ['#ffd55c', '#ff9ad0', '#8fd3ff', '#7be3a0', '#c9a7ff'], 30, { up: true, spread: 2.6, speed: 700, size: 7, life: 1.4, star: true });
+    }
+    showCard({
+      kicker: isNew ? 'new discovery!' : '', type: typeLabel(P.spec), name: P.spec.name, desc: PL.TYPE[P.spec.type].desc,
+      actions: [['toss it', false, toss], [P.pegged ? 'name it' : 'put it on a peg', true, () => { hideCard(); if (P.pegged) showName(); else startPeg(); }]]
+    });
+  }
+  function pegTarget() {
+    const tilt = P.spec.tilt * Math.PI / 180, d = P.R + P.len, baseR = clamp(P.R * 0.7, 30, 70);
+    const by = Math.min(H * 0.38 + Math.cos(tilt) * d, H - 300 - baseR * 0.6);
+    return { x: W / 2 + Math.sin(tilt) * d, y: by - Math.cos(tilt) * d, tilt: tilt };
+  }
+  function startPeg() { P.pegFrom = { x: P.pos.x, y: P.pos.y }; P.pegTo = pegTarget(); P.pegged = true; P.peg = { grow: 0, drop: H }; setMode('peg'); sfx.play('whoosh', { vol: 0.2, rate: 1.2 }); }
+  function updatePeg() {
+    const m = mt(), k = E.inOut(seg(m, 0, 0.7));
+    P.pos.x = lerp(P.pegFrom.x, P.pegTo.x, k); P.pos.y = lerp(P.pegFrom.y, P.pegTo.y, k);
+    P.tilt = lerp(0, P.pegTo.tilt, E.inOut(seg(m, 0.2, 1.0)));
+    P.peg.drop = (1 - E.back(seg(m, 0.35, 0.95))) * H * 0.7;
+    P.peg.grow = E.out(seg(m, 0.95, 1.3));
+    if (m > 0.86) once('knock', () => sfx.play('knock', { vol: 0.6 }));
+    if (m > 1.28) once('clink', () => { sfx.play('clink', { vol: 0.5 }); P.bsq.kick(2.6); });
+    if (m > 1.8) showName();
+  }
+  function showName() {
+    setMode('name');
+    $('planetName').value = P.spec.name;
+    let a = ''; try { a = localStorage.getItem('planetlab:author') || ''; } catch (e) {}
+    $('authorName').value = a;
+    nameCard.hidden = false; nameCard.style.animation = 'none'; void nameCard.offsetWidth; nameCard.style.animation = '';
+    $('nameSave').disabled = false;
+    setTimeout(() => { const i = $('planetName'); i.focus(); i.select(); }, 80);
+  }
+  function clean(s, n) { return String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, n); }
+  $('nameBack').addEventListener('click', () => { tap(); nameCard.hidden = true; showResult(true); });
+  $('nameSave').addEventListener('click', () => { tap(); save(); });
+  async function save() {
+    if (mode !== 'name') return;
+    const name = clean($('planetName').value, 24) || P.spec.name, author = clean($('authorName').value, 20) || 'someone';
+    try { localStorage.setItem('planetlab:author', author === 'someone' ? '' : author); } catch (e) {}
+    $('nameSave').disabled = true; nameCard.hidden = true;
+    const spec = Object.assign({}, P.spec, { name: name });
+    const lb = $('labBtn').getBoundingClientRect();
+    P.flyFrom = { x: P.pos.x, y: P.pos.y }; P.flyTo = { x: lb.left + lb.width / 2, y: lb.top + lb.height / 2 };
+    setMode('fly');
+    sfx.play('whoosh', { vol: 0.45 });
+    const wait = new Promise((r) => setTimeout(r, 900));
+    let res;
+    try { res = await store.add({ name: name, author: author, spec: spec }); } catch (e) { res = { ok: false }; }
+    await wait;
+    $('labBtn').classList.remove('jig'); void $('labBtn').offsetWidth; $('labBtn').classList.add('jig');
+    sfx.play('knock', { vol: 0.4 });
+    P = null; toBench(true);
+    if (res && res.ok) {
+      cachedItems = res.all;
+      openLab(res.all, res.item.id);
+      toast(res.mode === 'remote' ? 'it\u2019s in the lab for everyone to see' : 'saved on this device (couldn\u2019t reach the shared lab)', 3200);
+    } else toast('couldn\u2019t save that one, sorry');
+  }
+  function updateFly() {
+    const k = seg(mt(), 0, 0.75), e = E.in(k);
+    P.pos.x = lerp(P.flyFrom.x, P.flyTo.x, e); P.pos.y = lerp(P.flyFrom.y, P.flyTo.y, e) - Math.sin(k * Math.PI) * 60;
+    P.scale = lerp(1, 0.06, E.inOut(k)); P.alpha = 1 - seg(k, 0.85, 1);
+  }
+  function toss() {
+    hideCard(); setMode('toss');
+  }
+  function updateToss() {
+    const k = seg(mt(), 0, 0.42);
+    P.scale = Math.max(0, 1 + 0.2 * Math.sin(Math.min(k, 0.35) / 0.35 * Math.PI / 2) - E.in(k) * 1.2);
+    if (k >= 1) once('pop', () => {
+      sfx.play('pop', { vol: 0.7, rate: 0.8 });
+      burst(P.pos.x, P.pos.y, P.spec.pal.slice(0, 4).concat(['#ffffff']), 26, { speed: 600, size: 9, life: 0.9 });
+      P = null; toBench();
+    });
+  }
+  function toBench(instant) {
+    hideCard(); nameCard.hidden = true;
+    beaker.reset(); blobs.length = 0;
+    ret = instant ? null : { from: Object.assign({}, pose), t0: T };
+    if (instant) setPose(L.bench);
+    setMode('bench'); body.classList.remove('is-busy'); lastInteract = T;
+    refreshHud();
+  }
+
+  // ---------------------------------------------------------------- book
+  const bookEl = $('book'), bookGrid = $('bookGrid');
+  let bookRaf = 0, bookViews = [];
+  function openBook() {
+    tap(); bookEl.hidden = false; bookGrid.innerHTML = ''; bookViews = [];
+    $('bookSub').textContent = found.size + ' / ' + PL.TYPES.length + ' found';
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    PL.TYPES.forEach((t, i) => {
+      const has = found.has(t.id), e = document.createElement('div'); e.className = 'entry' + (has ? '' : ' locked'); e.style.animationDelay = (i * 0.02) + 's';
+      const c = document.createElement('canvas'); c.width = 120 * dpr; c.height = 120 * dpr; e.appendChild(c);
+      const b = document.createElement('b'); b.textContent = has ? t.name : '???'; e.appendChild(b);
+      const s = document.createElement('small'); s.textContent = has ? t.desc : t.hint; e.appendChild(s);
+      bookGrid.appendChild(e);
+      const v = { t: t, has: has, c: c, x: c.getContext('2d'), dpr: dpr };
+      if (has && t.id !== 'annihilation') { v.spec = PL.presetSpec(t.id); v.body = new PL.Body(v.spec); const ext = PL.bodyExtent(v.spec); v.r = Math.min(40 * (0.75 + v.spec.size * 0.25), 56 / ext); }
+      bookViews.push(v);
+      drawEntry(v, 0);
+    });
+    let last = 0;
+    const loop = (now) => {
+      if (bookEl.hidden) return;
+      bookRaf = requestAnimationFrame(loop);
+      const dl = performance.now() + 8;
+      bookViews.forEach((v) => { if (v.body && !v.body.ready() && performance.now() < dl) v.body.work(dl); });
+      if (now - last < 33) return; last = now;
+      bookViews.forEach((v) => { if (v.body) drawEntry(v, now / 1000); });
+    };
+    cancelAnimationFrame(bookRaf); bookRaf = requestAnimationFrame(loop);
+  }
+  function drawEntry(v, t) {
+    const c = v.x; c.setTransform(v.dpr, 0, 0, v.dpr, 0, 0); c.clearRect(0, 0, 120, 120);
+    if (!v.has) {
+      c.beginPath(); c.arc(60, 60, 38, 0, TAU); c.fillStyle = '#f2f4f7'; c.fill();
+      c.setLineDash([7, 7]); c.lineWidth = 3; c.strokeStyle = 'rgba(31,35,41,0.22)'; c.stroke(); c.setLineDash([]);
+      c.fillStyle = '#c3c8d0'; c.font = '700 40px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', 60, 62);
+      return;
+    }
+    if (!v.body) { // annihilation: a little burst
+      c.save(); c.translate(60, 60);
+      c.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, rr = i % 2 ? 22 : 46; c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } c.closePath();
+      c.fillStyle = '#ff9ad8'; c.fill(); c.lineWidth = 3.5; c.lineJoin = 'round'; c.strokeStyle = INK; c.stroke();
+      c.beginPath(); c.arc(0, 0, 14, 0, TAU); c.fillStyle = '#fff'; c.fill(); c.stroke();
+      c.restore(); return;
+    }
+    PL.drawBody(c, v.body, 60, 60, v.r, { t: t, dpr: v.dpr, lw: 3, halo: 0.75, lazy: true });
+  }
+  function closeBook() { bookEl.hidden = true; cancelAnimationFrame(bookRaf); }
+  $('bookBtn').addEventListener('click', openBook);
+  $('bookClose').addEventListener('click', () => { tap(); closeBook(); });
+  bookEl.addEventListener('pointerdown', (e) => { if (e.target === bookEl) closeBook(); });
+
+  // ---------------------------------------------------------------- lab
+  let cachedItems = null;
+  shelf.onTap = tap;
+  function openLab(items, highlightId) {
+    swirlOff(); endDrag();
+    if (items) { shelf.show(items, { highlightId: highlightId }); return; }
+    tap();
+    shelf.show(cachedItems || [], { loading: !cachedItems });
+    store.list().then((l) => { cachedItems = l; if (shelf.open) shelf.setItems(l); }).catch(() => {});
+  }
+  $('labBtn').addEventListener('click', () => openLab());
+  $('titleLabBtn').addEventListener('click', () => openLab());
+  $('startBtn').addEventListener('click', () => { tap(); startIntro(); });
+  $('pourBtn').addEventListener('click', () => { tap(); startPour(); });
+  $('emptyBtn').addEventListener('click', () => { tap(); emptyBeaker(); });
+  logo.addEventListener('click', () => { logo.classList.remove('jig'); void logo.offsetWidth; logo.classList.add('jig'); sfx.play('pop', { vol: 0.4, rate: 0.9 }); });
+
+  // ---------------------------------------------------------------- keyboard
+  document.addEventListener('keydown', (e) => {
+    const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
+    if (typing) {
+      if (e.key === 'Enter' && mode === 'name') { e.preventDefault(); save(); }
+      if (e.key === 'Escape' && mode === 'name') { nameCard.hidden = true; showResult(true); }
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (!$('inspect').hidden) shelf.closeInspect(); else if (shelf.open) shelf.close(); else if (!bookEl.hidden) closeBook();
+      return;
+    }
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!e.repeat && mode === 'bench' && !shelf.open && bookEl.hidden) swirlOn();
+      if (mode === 'title' && !e.repeat) startIntro();
+    }
+    if (e.key === 'Enter' && mode === 'bench' && !pourBtn.disabled && !shelf.open && bookEl.hidden) startPour();
+  });
+  document.addEventListener('keyup', (e) => { if (e.code === 'Space') { swirlOff(); if (!(e.target && e.target.tagName === 'INPUT')) e.preventDefault(); } });
+  window.addEventListener('blur', () => { swirlOff(); endDrag(); });
+
+  // ---------------------------------------------------------------- update
+  function update(dt) {
+    thS.step(dt); sq.step(dt);
+    if (P) P.bsq.step(dt);
+    if (mode === 'title' || mode === 'intro') updateChars(dt);
+
+    // pose by mode
+    if (mode === 'title') setPose(L.title);
+    else if (mode === 'intro') {
+      setPose(lerpPose(L.title, L.bench, E.inOut(seg(mt(), 0.12, 1.0))));
+      if (mt() > 0.7 && !body.classList.contains('is-bench')) body.classList.add('is-bench');
+      if (mt() > 0.86 && !titleEl.classList.contains('gone')) { titleEl.classList.add('gone'); flip = null; }
+      if (mt() > 1.05) { setMode('bench'); lastInteract = T; refreshHud(); }
+    } else if (mode === 'pour') updatePour(dt);
+    else if (P && (mode === 'result' || mode === 'peg' || mode === 'name' || mode === 'fly' || mode === 'toss')) {
+      setPose(L.away);
+      if (mode === 'peg') updatePeg(); else if (mode === 'fly') updateFly(); else if (mode === 'toss') updateToss();
+    } else {
+      if (ret) { const k = seg(T - ret.t0, 0, 0.85); setPose(lerpPose(ret.from, L.bench, E.back(k))); if (k >= 1) ret = null; }
+      else setPose(L.bench);
+    }
+    if (P && P.formed) P.rot = (T - P.formT) * P.spec.spin;
+
+    // swirl drive
+    let drive = { active: false, omega: 0 };
+    if (mode === 'title' || mode === 'intro') drive = { active: true, omega: 2.3 + 0.9 * Math.sin(T * 0.37) };
+    else if (mode === 'bench' && beaker.contents.length) {
+      if (holdSwirl) drive = { active: true, omega: 7.5 };
+      else if (drag.on && T - drag.lastMove < 0.15) drive = { active: true, omega: clamp(drag.om * 1.25, -15, 15) };
+    }
+    const aw = Math.min(1, Math.abs(beaker.omega) / 9);
+    const still = mode === 'pour' || mode === 'intro';
+    wob.x = still ? 0 : Math.cos(beaker.spin) * 7 * aw; wob.y = still ? 0 : Math.sin(beaker.spin) * 3 * aw; wob.th = still ? 0 : Math.sin(beaker.spin) * 0.04 * aw;
+    beaker.theta = pose.th + wob.th + thS.x;
+    if (drain) {
+      const k = seg(T - drain.t0, 0, drain.dur);
+      beaker.volume = drain.v0 * (1 - E.inOut(k));
+      if (k >= 1) { const then = drain.then; drain = null; beaker.reset(); if (then) then(); }
+    }
+    beaker.popCb = popCb;
+    beaker.update(dt, T, drive);
+
+    // title idle drops
+    if (mode === 'title' && T > titleDropT && !drain) {
+      if (beaker.contents.length >= 7) { startDrain(1.4, null); titleDropT = T + 2.4; }
+      else { dropTitleBlob(); titleDropT = T + 2.6 + Math.random() * 1.4; }
+    }
+
+    // blobs
+    for (let i = blobs.length - 1; i >= 0; i--) {
+      const b = blobs[i], u = (T - b.t0) / b.dur;
+      if (u >= 1) { blobs.splice(i, 1); arrive(b); continue; }
+    }
+    // particles
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i]; p.life -= dt; if (p.life <= 0) { parts.splice(i, 1); continue; }
+      p.vx *= Math.exp(-dt * p.drag); p.vy *= Math.exp(-dt * p.drag * 0.4); p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+    for (let i = rings.length - 1; i >= 0; i--) if (T - rings[i].t0 > rings[i].dur) rings.splice(i, 1);
+    flash = Math.max(0, flash - dt * 1.6); shake = Math.max(0, shake - dt * 1.7);
+
+    // texture work for the creation while it pours (keeps frames smooth)
+    if (P && !P.body.ready()) P.body.work(performance.now() + 7);
+    orbiters.forEach((o) => { if (!o.body.ready()) o.body.work(performance.now() + 3); });
+
+    hudFrame();
+
+    // loops follow the liquid
+    const live = !shelf.open && (mode === 'bench' || mode === 'title' || mode === 'intro');
+    const wv = Math.abs(beaker.omega);
+    sfx.loop('stir', live && beaker.volume > 0 ? Math.min(0.5, wv / 12 * 0.5) * (mode === 'bench' ? 1 : 0.35) : 0, 0.85 + Math.min(wv, 15) / 30);
+    sfx.loop('bubbles', live && beaker.volume > 0 ? (mode === 'bench' ? 0.05 + 0.08 * aw : 0.025) : 0);
+  }
+
+  // ---------------------------------------------------------------- render
+  function drawShadow(x, y, rx, ry, a) { ctx.fillStyle = 'rgba(15,23,42,' + a + ')'; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill(); }
+
+  function drawFill() {
+    const S = P.S, R = P.R, nb = P.bands.length, fh = P.fh, m = mt();
+    const ga = seg(m, 0.45, 1.0) * (P.formed ? 1 - seg(T - P.formT, 0, 0.45) : 1);
+    if (ga <= 0) return;
+    ctx.save(); ctx.globalAlpha = ga;
+    const sx = 1 + P.bsq.x, sy = 1 - P.bsq.x;
+    ctx.translate(S.x, S.y); ctx.scale(sx, sy); ctx.translate(-S.x, -S.y);
+    ctx.beginPath(); ctx.arc(S.x, S.y, R, 0, TAU); ctx.fillStyle = 'rgba(31,35,41,0.035)'; ctx.fill();
+    const surf = S.y + R - 2 * R * fh, sxp = P.SP.x;
+    const waveA = R * 0.03 * (1 - fh * 0.5) * (P.formed ? 0 : 1);
+    function surfY(x) { return surf + Math.sin(x * 0.055 + T * 7.5) * waveA + Math.sin(x * 0.021 - T * 3.1) * waveA * 0.8 + R * 0.05 * Math.exp(-Math.pow((x - sxp) / (R * 0.14), 2)) * (P.formed ? 0 : 1); }
+    if (fh > 0.002) {
+      ctx.save(); ctx.beginPath(); ctx.arc(S.x, S.y, R, 0, TAU); ctx.clip();
+      const cur = Math.min(nb - 1, Math.floor(fh * nb));
+      const x0 = S.x - R - 4, x1 = S.x + R + 4, bot = S.y + R + 4;
+      const region = (yf, col) => { ctx.beginPath(); ctx.moveTo(x0, bot); for (let x = x0; x <= x1 + 0.1; x += 6) ctx.lineTo(x, yf(x)); ctx.lineTo(x1, bot); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); };
+      region(surfY, P.bands[cur]);
+      for (let i = cur - 1; i >= 0; i--) {
+        const by = S.y + R - 2 * R * (i + 1) / nb;
+        region((x) => by + Math.sin(x * 0.034 + i * 1.7 + T * 0.6) * R * 0.035, P.bands[i]);
+      }
+      // white surface line
+      if (!P.formed) { ctx.beginPath(); for (let x = x0; x <= x1; x += 6) ctx[x === x0 ? 'moveTo' : 'lineTo'](x, surfY(x)); ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.stroke(); }
+      ctx.restore();
+    }
+    // outline: dashed while forming, solid where filled
+    ctx.save(); ctx.setLineDash([12, 11]); ctx.lineDashOffset = -T * 24; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(31,35,41,0.3)';
+    ctx.beginPath(); ctx.arc(S.x, S.y, R, 0, TAU); ctx.stroke(); ctx.restore();
+    if (fh > 0.002) {
+      ctx.save(); ctx.beginPath(); ctx.rect(S.x - R - 10, surf - (P.formed ? R * 3 : 0), R * 2 + 20, R * 4); ctx.clip();
+      ctx.beginPath(); ctx.arc(S.x, S.y, R, 0, TAU); ctx.lineWidth = clamp(R * 0.045, 3, 6); ctx.strokeStyle = INK; ctx.stroke(); ctx.restore();
+    }
+    // glossy highlight once it's mostly full
+    const ha = seg(fh, 0.6, 1);
+    if (ha > 0) { ctx.save(); ctx.globalAlpha *= ha * 0.85; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(S.x - R * 0.42, S.y - R * 0.44, R * 0.17, R * 0.09, -0.75, 0, TAU); ctx.fill(); ctx.restore(); }
+    ctx.restore();
+  }
+
+  function drawStream() {
+    const m = mt(); if (m < 1.0 || m > 4.55) return;
+    const S = P.S, R = P.R, SP = P.SP, surf = S.y + R - 2 * R * P.fh;
+    const g = 2600, head = SP.y + 220 * (m - 1.0) + 0.5 * g * (m - 1.0) * (m - 1.0);
+    const tail = m < 4.3 ? SP.y : SP.y + 220 * (m - 4.3) + 0.5 * g * (m - 4.3) * (m - 4.3);
+    const yEnd = Math.min(head, surf + 6);
+    if (tail >= yEnd) return;
+    const cur = Math.min(P.bands.length - 1, Math.floor(P.fh * P.bands.length)), col = P.bands[cur];
+    const w = clamp(P.h * 0.05, 9, 18) * (0.92 + 0.08 * Math.sin(T * 23)) * (m < 1.12 ? seg(m, 1.0, 1.12) : 1);
+    const pt = (y) => { const f = clamp((y - SP.y) / Math.max(1, surf - SP.y), 0, 1); return SP.x - 14 * Math.sin(f * Math.PI) * (1 - f) - 4 * f; };
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const path = () => { ctx.beginPath(); for (let i = 0; i <= 16; i++) { const y = lerp(tail, yEnd, i / 16); ctx[i ? 'lineTo' : 'moveTo'](pt(y), y); } };
+    path(); ctx.lineWidth = w + 7; ctx.strokeStyle = INK; ctx.stroke();
+    path(); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.stroke();
+    ctx.beginPath(); for (let i = 0; i <= 16; i++) { const y = lerp(tail, yEnd, i / 16); ctx[i ? 'lineTo' : 'moveTo'](pt(y) - w * 0.22, y); } ctx.lineWidth = Math.max(2, w * 0.18); ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCreation() {
+    if (!P || !P.formed) return;
+    const s = P.scale, R = P.R, x = P.pos.x, y = P.pos.y;
+    if (s <= 0.001) return;
+    ctx.save(); ctx.globalAlpha = P.alpha;
+    if (s !== 1) { ctx.translate(x, y); ctx.scale(s, s); ctx.translate(-x, -y); }
+    if (P.peg) {
+      const baseR = clamp(R * 0.7, 30, 70), bx = x - Math.sin(P.tilt) * (R + P.len), by = y + Math.cos(P.tilt) * (R + P.len) + P.peg.drop;
+      drawShadow(bx, by + baseR * 0.26 + baseR * 0.22, baseR * 1.15, baseR * 0.25, 0.09 * (1 - clamp(P.peg.drop / 200, 0, 1)));
+      PL.drawPeg(ctx, x, y, R, P.tilt, { len: P.len, grow: P.peg.grow, baseDrop: P.peg.drop, lw: clamp(R * 0.04, 3, 5) });
+    } else if (mode !== 'pour' || P.formed) {
+      drawShadow(x, Math.min(H - 40, y + R * 1.55), R * 0.7 * P.halo, R * 0.12 * P.halo, 0.06);
+    }
+    PL.drawBody(ctx, P.body, x, y, R, { t: T, rot: P.rot, dpr: DPR, tilt: P.tilt, ringScale: P.ringScale, halo: P.halo, sx: 1 + P.bsq.x, sy: 1 - P.bsq.x, lw: clamp(R * 0.045, 3, 6) });
+    ctx.restore();
+  }
+
+  function drawBlobs() {
+    blobs.forEach((b) => {
+      const u = clamp((T - b.t0) / b.dur, 0, 1), p = blobPos(b, u), q = blobPos(b, Math.max(0, u - 0.02));
+      const vx = p[0] - q[0], vy = p[1] - q[1], sp = Math.hypot(vx, vy), st = clamp(1 + sp * 0.025, 1, 1.55), ang = Math.atan2(vy, vx);
+      const r = b.r * (u > 0.85 ? lerp(1, 0.55, seg(u, 0.85, 1)) : 1) * (u < 0.12 ? E.back(u / 0.12) : 1);
+      ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(ang);
+      if (b.g.glow) { const gg = ctx.createRadialGradient(0, 0, r * 0.6, 0, 0, r * 2.2); gg.addColorStop(0, PL.rgba(b.g.color, 0.45)); gg.addColorStop(1, PL.rgba(b.g.color, 0)); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, 0, r * 2.2, 0, TAU); ctx.fill(); }
+      ctx.beginPath(); ctx.ellipse(0, 0, r * st, r / st, 0, 0, TAU);
+      ctx.fillStyle = b.g.color; ctx.fill(); ctx.lineWidth = b.title ? 2.5 : 3.2; ctx.strokeStyle = INK; ctx.stroke();
+      ctx.rotate(-ang);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.ellipse(-r * 0.35, -r * 0.38, r * 0.28, r * 0.15, -0.7, 0, TAU); ctx.fill();
+      if (b.g.sparkle) { ctx.fillStyle = '#fff'; sparkle(ctx, r * 0.95, -r * 0.9, r * 0.45); ctx.fill(); }
+      ctx.restore();
+    });
+  }
+
+  function drawParts() {
+    parts.forEach((p) => {
+      const a = clamp(p.life / (p.max * 0.35), 0, 1);
+      ctx.globalAlpha = a; ctx.fillStyle = p.c;
+      if (p.star) { sparkle(ctx, p.x, p.y, p.r * 1.3); ctx.fill(); }
+      else { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); if (p.r > 3) { ctx.lineWidth = Math.min(3, p.r * 0.35); ctx.strokeStyle = INK; ctx.stroke(); } }
+    });
+    ctx.globalAlpha = 1;
+    rings.forEach((r) => {
+      const k = seg(T - r.t0, 0, r.dur), e = E.out(k);
+      ctx.beginPath(); ctx.arc(r.x, r.y, lerp(r.r0, r.r1, e), 0, TAU);
+      ctx.lineWidth = r.lw * (1 - k) + 0.5; ctx.strokeStyle = PL.rgba(INK, 0.45 * (1 - k)); ctx.stroke();
+    });
+  }
+
+  function render() {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (shake > 0) ctx.translate((Math.random() - 0.5) * 26 * shake * shake, (Math.random() - 0.5) * 26 * shake * shake);
+    const bx = pose.x + wob.x, by = pose.y + wob.y;
+    const upright = 1 - clamp(Math.abs(pose.th) / 0.5, 0, 1);
+    if (upright > 0 && by - pose.h < H) drawShadow(pose.x, pose.y + pose.h * 0.475, pose.h * 0.27 * (1 - Math.abs(wob.x) / 60), pose.h * 0.035, 0.07 * upright);
+    drawOrbiters(false);
+    if (by - pose.h * 0.6 < H) beaker.draw(ctx, bx, by, pose.h, T, { sx: 1 + sq.x, sy: 1 - sq.x });
+    if (P && mode === 'pour') { drawFill(); drawStream(); }
+    drawCreation();
+    drawBlobs();
+    drawOrbiters(true);
+    drawParts();
+    if (flash > 0) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, flash * 1.2) + ')'; ctx.fillRect(0, 0, W, H); }
+  }
+
+  function frame(nowMs) {
+    requestAnimationFrame(frame);
+    T = nowMs / 1000;
+    const dt = Math.min(0.05, Math.max(0, T - lastT)); lastT = T;
+    update(dt);
+    if (!shelf.open) render();
+  }
+  refreshHud();
+  requestAnimationFrame(frame);
+
+  // Small hooks for automated checks.
+  window.PLAPP = {
+    beaker: beaker, get mode() { return mode; }, get P() { return P; },
+    start: startIntro, add: (id) => { const el = swEl.querySelector('[data-id="' + id + '"]'); if (el) addIngredient(id, el); else { const g = PL.ING_BY[id]; blobs.push({ id: id, g: g, x0: W / 2, y0: H - 80, t0: T, dur: 0.58, xl: (Math.random() - 0.5) * 0.3, r: 17, px: 0, py: 0, title: false }); refreshHud(); } },
+    swirl: (v) => { beaker.swirl = v; }, pour: startPour, peg: () => { if (mode === 'result') { hideCard(); startPeg(); } },
+    book: openBook, lab: () => openLab(), setTab: (t) => { const b = tabsEl.querySelector('[data-tab="' + t + '"]'); if (b) b.click(); }
+  };
+})();
