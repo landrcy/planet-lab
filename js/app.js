@@ -193,11 +193,12 @@
   buildSwatches();
   for (let i = 0; i < beaker.max; i++) scoopsEl.appendChild(document.createElement('i'));
 
+  const adm = { unlimited: false, forceRings: false, forceFirst: false };
   const inflight = () => dispensers.filter((d) => !d.added).length + blobs.filter((b) => !b.title).length;
   function refreshHud() {
     const pendingIds = dispensers.filter((d) => !d.added).map((d) => d.id).concat(blobs.filter((b) => !b.title).map((b) => b.id));
     const ids = beaker.contents.concat(pendingIds);
-    if (scoopCountEl) scoopCountEl.textContent = ids.length + ' / ' + beaker.max;
+    if (scoopCountEl) scoopCountEl.textContent = ids.length + ' / ' + (adm.unlimited ? '\u221e' : beaker.max);
     [...scoopsEl.children].forEach((d, i) => {
       const id = ids[i];
       d.style.background = id ? PL.ING_BY[id].color : '#fff';
@@ -531,12 +532,12 @@
 
   function evalNovelty(spec, lab) {
     const items = (lab && lab.items) ? lab.items.filter((x) => !x.starter && x.n >= 0) : [];
-    const isRemote = !!(lab && lab.mode === 'remote');
+    const isRemote = adm.forceFirst || !!(lab && lab.mode === 'remote');
     const isSecret = !!(PL.TYPE[spec.type] && PL.TYPE[spec.type].secret);
     const key = PL.recipeKey(spec.ing);
-    const typeSeen = items.some((x) => x.spec && x.spec.type === spec.type);
-    const ringedSeen = spec.rings && items.some((x) => x.spec && x.spec.type === spec.type && x.spec.rings);
-    const recipeSeen = items.some((x) => x.spec && PL.recipeKey(x.spec.ing) === key);
+    const typeSeen = adm.forceFirst ? false : items.some((x) => x.spec && x.spec.type === spec.type);
+    const ringedSeen = adm.forceFirst ? false : (spec.rings && items.some((x) => x.spec && x.spec.type === spec.type && x.spec.rings));
+    const recipeSeen = adm.forceFirst ? false : items.some((x) => x.spec && PL.recipeKey(x.spec.ing) === key);
     const label = typeLabel(spec);
     const art = /^[aeiou]/i.test(label) ? 'an ' : 'a ';
 
@@ -578,6 +579,9 @@
     const list = beaker.contents.slice(), bands = beaker.pourBands();
     const spec = PL.makeSpec(list, beaker.swirl, beaker.mixAmount(), bands);
     if (spec.type === 'annihilation') { boom(); return; }
+    if (adm.forceRings && !spec.rings && spec.type !== 'black_hole' && spec.type !== 'quasar' && spec.type !== 'dyson_sphere' && spec.type !== 'comet' && spec.type !== 'supernova') {
+      spec.rings = { inner: 1.34, outer: 1.98, cols: ['#e9dcc5', '#cdb89a', '#f3eadb'] };
+    }
     const R = L.R0 * (0.6 + 0.45 * spec.size), h = L.pourH;
     const S = { x: W * 0.44, y: H * 0.58 }, SP = { x: S.x + R * 0.08, y: S.y - R - Math.max(70, R * 0.55) };
     const top = Math.min(minY(posForSpout(SP, h, -1.45)), minY(posForSpout(SP, h, -1.85)));
@@ -855,16 +859,161 @@
   $('emptyBtn').addEventListener('click', () => { tap(); emptyBeaker(); });
   logo.addEventListener('click', () => { logo.classList.remove('jig'); void logo.offsetWidth; logo.classList.add('jig'); sfx.play('pop', { vol: 0.4, rate: 0.9 }); });
 
+  // ---------------------------------------------------------------- sneaky admin panel (press L)
+  const adminEl = $('admin'), admType = $('admType'), admShelfList = $('admShelfList'), admShelfCount = $('admShelfCount'), admClearBtn = $('admClearShelf');
+  let clearConfirmT = 0;
+  (function initAdminSelect() {
+    const gSec = document.createElement('optgroup'); gSec.label = '\u2726 secret recipes';
+    const gStd = document.createElement('optgroup'); gStd.label = 'standard bodies';
+    PL.TYPES.forEach((t) => {
+      if (t.id === 'annihilation' || !PL.PRESETS[t.id]) return;
+      const opt = document.createElement('option'); opt.value = t.id;
+      opt.textContent = (t.secret ? '\u2726 ' : '') + t.name;
+      (t.secret ? gSec : gStd).appendChild(opt);
+    });
+    admType.appendChild(gSec); admType.appendChild(gStd);
+  })();
+
+  function ensureBenchNow() {
+    if (shelf.open) shelf.close();
+    if (!bookEl.hidden) closeBook();
+    if (mode === 'title' || mode === 'intro') {
+      body.classList.remove('is-title'); body.classList.add('is-bench'); titleEl.classList.add('gone'); flip = null; drain = null;
+    }
+    P = null;
+    toBench(true);
+  }
+
+  function loadPresetIntoBeaker(typeId) {
+    const p = PL.PRESETS[typeId]; if (!p) return false;
+    ensureBenchNow();
+    p[0].forEach((id, i) => beaker.add(id, ((i % 5) - 2) * 0.06));
+    beaker.swirl = Math.max(p[1], 0.1);
+    beaker.omega = p[1] > 0.2 ? 6.5 : 0;
+    refreshHud();
+    return true;
+  }
+
+  function renderAdminShelf(items) {
+    const list = (items || []).slice().sort((a, b) => (b.n - a.n) || (b.ts - a.ts));
+    admShelfCount.textContent = '(' + list.length + ')';
+    admShelfList.innerHTML = '';
+    if (!list.length) {
+      const li = document.createElement('li'); li.className = 'adm-empty'; li.textContent = 'no player creations on shelf';
+      admShelfList.appendChild(li); return;
+    }
+    list.forEach((it) => {
+      const li = document.createElement('li');
+      const info = document.createElement('div'); info.className = 'adm-it';
+      const b = document.createElement('b'); b.textContent = (it.badge === 'world_first' ? '\u2605 ' : '') + it.name;
+      const sm = document.createElement('small'); sm.textContent = ((PL.TYPE[it.spec.type] || {}).name || it.spec.type) + ' \u00b7 by ' + it.author;
+      info.appendChild(b); info.appendChild(sm);
+      const del = document.createElement('button'); del.className = 'adm-del'; del.textContent = '\u00d7'; del.title = 'Delete from shelf';
+      del.addEventListener('click', async () => {
+        tap(); del.disabled = true;
+        const r = await store.remove(it.id);
+        if (r && r.ok) {
+          cachedItems = r.all; cachedMode = r.mode;
+          if (shelf.open) shelf.setItems(r.all);
+          renderAdminShelf(r.all);
+          toast('removed ' + it.name + ' from shelf');
+        } else { del.disabled = false; toast('could not remove item'); }
+      });
+      li.appendChild(info); li.appendChild(del);
+      admShelfList.appendChild(li);
+    });
+  }
+
+  function refreshAdminShelf() {
+    admShelfCount.textContent = '(\u2026)';
+    store.listWithMode().then((r) => {
+      cachedItems = r.items; cachedMode = r.mode;
+      if (shelf.open) shelf.setItems(r.items);
+      renderAdminShelf(r.items);
+    }).catch(() => renderAdminShelf(cachedItems || []));
+  }
+
+  function toggleAdmin(force) {
+    const show = force != null ? !!force : adminEl.hidden;
+    adminEl.hidden = !show;
+    if (show) {
+      adminEl.style.animation = 'none'; void adminEl.offsetWidth; adminEl.style.animation = '';
+      sfx.play('pop', { vol: 0.28, rate: 1.35 });
+      refreshAdminShelf();
+    } else {
+      tap();
+    }
+  }
+
+  $('admClose').addEventListener('click', () => toggleAdmin(false));
+  $('admFill').addEventListener('click', () => { tap(); if (loadPresetIntoBeaker(admType.value)) toast('filled beaker for ' + PL.TYPE[admType.value].name); });
+  $('admPour').addEventListener('click', () => { tap(); if (loadPresetIntoBeaker(admType.value)) startPour(); });
+  $('admBoom').addEventListener('click', () => { tap(); ensureBenchNow(); beaker.add('hydrogen', -0.05); beaker.add('antimatter', 0.05); boom(); });
+  $('admUnlim').addEventListener('click', (e) => {
+    tap(); adm.unlimited = !adm.unlimited;
+    beaker.max = adm.unlimited ? 64 : 16;
+    e.currentTarget.classList.toggle('on', adm.unlimited);
+    refreshHud(); toast(adm.unlimited ? 'unlimited scoops on' : 'back to 16 scoops');
+  });
+  $('admRings').addEventListener('click', (e) => {
+    tap(); adm.forceRings = !adm.forceRings;
+    e.currentTarget.classList.toggle('on', adm.forceRings);
+    toast(adm.forceRings ? 'next pour will have rings' : 'normal rings');
+  });
+  $('admFirst').addEventListener('click', (e) => {
+    tap(); adm.forceFirst = !adm.forceFirst;
+    e.currentTarget.classList.toggle('on', adm.forceFirst);
+    toast(adm.forceFirst ? 'world-first animation forced on' : 'normal world-first check');
+  });
+  $('admSwirl').addEventListener('click', () => {
+    tap(); if (!beaker.contents.length) { toast('add an ingredient first'); return; }
+    beaker.swirl = Math.max(beaker.swirl, 1.5); beaker.omega = 12; sq.kick(1.2);
+    toast('swirl maxed!');
+  });
+  $('admUnlock').addEventListener('click', () => {
+    tap(); PL.TYPES.forEach((t) => found.add(t.id)); saveBook(); badge(true);
+    if (!bookEl.hidden) openBook();
+    sfx.play('chime', { vol: 0.45 });
+    toast('all ' + PL.TYPES.length + ' discoveries unlocked!');
+  });
+  $('admResetBook').addEventListener('click', () => {
+    tap(); found.clear(); saveBook(); badge(true);
+    if (!bookEl.hidden) openBook();
+    toast('discovery book reset');
+  });
+  $('admRefresh').addEventListener('click', () => { tap(); refreshAdminShelf(); });
+  admClearBtn.addEventListener('click', async () => {
+    tap();
+    if (T - clearConfirmT > 3.0) {
+      clearConfirmT = T; admClearBtn.textContent = 'click again to wipe shelf';
+      setTimeout(() => { if (T - clearConfirmT >= 2.9) admClearBtn.textContent = 'clear shelf'; }, 3100);
+      return;
+    }
+    clearConfirmT = 0; admClearBtn.textContent = 'clearing\u2026'; admClearBtn.disabled = true;
+    const r = await store.clear();
+    admClearBtn.disabled = false; admClearBtn.textContent = 'clear shelf';
+    if (r && r.ok) {
+      cachedItems = []; cachedMode = r.mode;
+      if (shelf.open) shelf.setItems([]);
+      renderAdminShelf([]);
+      toast('shelf cleared');
+    }
+  });
+
   // ---------------------------------------------------------------- keyboard
   document.addEventListener('keydown', (e) => {
-    const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
+    const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
     if (typing) {
       if (e.key === 'Enter' && mode === 'name') { e.preventDefault(); save(); }
       if (e.key === 'Escape' && mode === 'name') { nameCard.hidden = true; showResult(true); }
       return;
     }
+    if ((e.key === 'l' || e.key === 'L') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
+      e.preventDefault(); toggleAdmin(); return;
+    }
     if (e.key === 'Escape') {
-      if (!$('inspect').hidden) shelf.closeInspect(); else if (shelf.open) shelf.close(); else if (!bookEl.hidden) closeBook();
+      if (!adminEl.hidden) toggleAdmin(false);
+      else if (!$('inspect').hidden) shelf.closeInspect(); else if (shelf.open) shelf.close(); else if (!bookEl.hidden) closeBook();
       return;
     }
     if (e.code === 'Space') {

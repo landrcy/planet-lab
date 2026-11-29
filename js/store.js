@@ -78,6 +78,30 @@
         }
         var local = merge(lRead(), [mine]); lWrite(local);
         return { ok: true, item: mine, all: local, mode: 'local' };
+      },
+      async remove(id) {
+        if (!id) return { ok: false };
+        if (!forceLocal) {
+          for (var attempt = 0; attempt < 2; attempt++) {
+            try {
+              var fresh = await rRead();
+              var next = fresh.filter(function (x) { return x.id !== id; });
+              await rWrite(next);
+              lWrite(next);
+              return { ok: true, all: next, mode: 'remote' };
+            } catch (e) { /* retry */ }
+          }
+        }
+        var loc = lRead().filter(function (x) { return x.id !== id; });
+        lWrite(loc);
+        return { ok: true, all: loc, mode: 'local' };
+      },
+      async clear() {
+        if (!forceLocal) {
+          try { await rWrite([]); lWrite([]); return { ok: true, all: [], mode: 'remote' }; } catch (e) {}
+        }
+        lWrite([]);
+        return { ok: true, all: [], mode: 'local' };
       }
     };
   }
