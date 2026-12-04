@@ -88,9 +88,48 @@
   function discover(t) { if (found.has(t)) return false; found.add(t); saveBook(); badge(true); return true; }
   badge(false);
 
-  // ---------------------------------------------------------------- shared lab cache (preloaded for instant world-first checks!)
-  let cachedItems = null, cachedMode = 'local';
-  store.listWithMode().then((r) => { cachedItems = r.items; cachedMode = r.mode; }).catch(() => {});
+  // ---------------------------------------------------------------- shared lab cache (preloaded for instant world-first & global index!)
+  let cachedItems = null, cachedCounts = {}, cachedMode = 'local';
+  function computeGlobalIndex(items, extraCounts) {
+    const counts = {}, firstBy = {}, sampleBy = {};
+    let totalCreations = 0;
+    const sorted = (items || []).slice().sort((a, b) => (a.n - b.n) || (a.ts - b.ts));
+    sorted.forEach((it) => {
+      const tid = it && it.spec && it.spec.type;
+      if (!tid || !PL.TYPE[tid]) return;
+      counts[tid] = (counts[tid] || 0) + 1;
+      totalCreations++;
+      if (!firstBy[tid]) firstBy[tid] = it;
+      sampleBy[tid] = it;
+    });
+    const ec = extraCounts || {};
+    Object.keys(ec).forEach((tid) => {
+      if (!PL.TYPE[tid]) return;
+      const v = Math.max(0, Math.round(+ec[tid] || 0));
+      if (tid === 'annihilation') {
+        counts[tid] = Math.max(counts[tid] || 0, v);
+      } else if (v > (counts[tid] || 0)) {
+        counts[tid] = v;
+      }
+    });
+    const foundTypes = PL.TYPES.filter((t) => (counts[t.id] || 0) > 0).length;
+    return { counts: counts, totalCreations: totalCreations, foundTypes: foundTypes, firstBy: firstBy, sampleBy: sampleBy };
+  }
+  function updateGlobalBadge() {
+    const b = $('globalCount');
+    if (!b) return;
+    const g = computeGlobalIndex(cachedItems, cachedCounts);
+    b.textContent = g.foundTypes;
+  }
+  function applyStoreResult(r) {
+    if (!r) return;
+    if (Array.isArray(r.items)) cachedItems = r.items;
+    else if (Array.isArray(r.all)) cachedItems = r.all;
+    if (r.counts && typeof r.counts === 'object') cachedCounts = r.counts;
+    if (r.mode) cachedMode = r.mode;
+    updateGlobalBadge();
+  }
+  store.listWithMode().then((r) => { applyStoreResult(r); }).catch(() => {});
 
   // ---------------------------------------------------------------- title
   const titleWord = $('titleWord'), logo = $('logo'), titleEl = $('title');
@@ -505,6 +544,7 @@
     ring(c[0], c[1], 20, Math.max(W, H) * 0.6, 0.9, 10); ring(c[0], c[1], 10, 260, 0.6, 6);
     beaker.reset(); blobs.length = 0; dispensers.length = 0; pieces.length = 0; refreshHud();
     const isNew = discover('annihilation'), t = PL.TYPE.annihilation;
+    store.recordCount('annihilation').then((r) => { applyStoreResult(r); }).catch(() => {});
     setTimeout(() => {
       if (isNew) sfx.play('chime', { vol: 0.45 });
       showCard({ kicker: isNew ? 'new discovery!' : '', type: t.name, desc: t.desc, actions: [['clean up', true, () => { hideCard(); toBench(); }]] });
@@ -750,7 +790,7 @@
     sfx.play('knock', { vol: 0.4 });
     P = null; toBench(true);
     if (res && res.ok) {
-      cachedItems = res.all; cachedMode = res.mode;
+      applyStoreResult(res);
       openLab(res.all, res.item.id);
       toast(res.mode === 'remote' ? 'it\u2019s in the lab for everyone to see' : 'saved on this device (couldn\u2019t reach the shared lab)', 3200);
     } else toast('couldn\u2019t save that one, sorry');
@@ -781,33 +821,111 @@
     refreshHud();
   }
 
-  // ---------------------------------------------------------------- book (standard + super secret section!)
+  // ---------------------------------------------------------------- book & global index (discovered by everyone + hidden ??? + per-type counts!)
   const bookEl = $('book'), bookGrid = $('bookGrid'), secretGrid = $('secretGrid');
-  let bookRaf = 0, bookViews = [];
-  function openBook() {
-    tap(); bookEl.hidden = false; bookGrid.innerHTML = ''; secretGrid.innerHTML = ''; bookViews = [];
+  const bookHeading = $('bookHeading'), bookFilterBar = $('bookFilterBar'), bookRefreshBtn = $('bookRefresh'), bookLiveTag = $('bookLiveTag');
+  let bookRaf = 0, bookViews = [], bookMode = 'global', bookFilter = 'all';
+
+  function syncBookTabs() {
+    $('bookModeSeg').querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('on', b.dataset.bmode === bookMode));
+    $('bookFilterSeg').querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('on', b.dataset.bfilter === bookFilter));
+    bookHeading.textContent = bookMode === 'global' ? 'global index' : 'my discovery book';
+    bookFilterBar.hidden = bookMode !== 'global';
+    bookRefreshBtn.hidden = bookMode !== 'global';
+  }
+
+  function renderBookContents(loadingGlobal) {
+    bookGrid.innerHTML = ''; secretGrid.innerHTML = ''; bookViews = [];
+    const isGlobal = bookMode === 'global';
+    const g = isGlobal ? computeGlobalIndex(cachedItems, cachedCounts) : null;
     const normals = PL.TYPES.filter((t) => !t.secret), secrets = PL.TYPES.filter((t) => t.secret);
-    const secFound = secrets.filter((t) => found.has(t.id)).length;
-    $('bookSub').textContent = found.size + ' / ' + PL.TYPES.length + ' found';
+
+    const hasType = (t) => isGlobal ? ((g.counts[t.id] || 0) > 0) : found.has(t.id);
+    const totalFound = isGlobal ? g.foundTypes : found.size;
+    const secFound = secrets.filter(hasType).length;
+
+    if (isGlobal) {
+      $('bookSub').textContent = loadingGlobal
+        ? 'loading global index\u2026'
+        : (totalFound + ' / ' + PL.TYPES.length + ' types discovered \u00b7 ' + g.totalCreations + ' total made');
+      bookLiveTag.textContent = loadingGlobal
+        ? 'syncing\u2026'
+        : (cachedMode === 'remote' ? '\u25cf live global shelf' : '\u25cb local cache');
+      bookLiveTag.className = 'book-live-tag' + (cachedMode === 'remote' ? ' is-live' : '');
+    } else {
+      $('bookSub').textContent = totalFound + ' / ' + PL.TYPES.length + ' found';
+    }
     $('secretSub').textContent = secFound + ' / ' + secrets.length + ' found';
+
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     function addEntries(list, target) {
-      list.forEach((t, i) => {
-        const has = found.has(t.id), e = document.createElement('div');
-        e.className = 'entry' + (has ? '' : ' locked') + (t.secret ? ' secret' : '');
-        e.style.animationDelay = (i * 0.02) + 's';
+      const filtered = isGlobal
+        ? list.filter((t) => bookFilter === 'all' ? true : (bookFilter === 'found' ? hasType(t) : !hasType(t)))
+        : list;
+      if (!filtered.length) {
+        const empty = document.createElement('p');
+        empty.className = 'book-empty';
+        empty.textContent = bookFilter === 'found' ? 'none discovered yet in this category' : 'all types in this category have been found!';
+        target.appendChild(empty);
+        return;
+      }
+      filtered.forEach((t, i) => {
+        const has = hasType(t);
+        const cnt = isGlobal ? (g.counts[t.id] || 0) : 0;
+        const e = document.createElement('div');
+        e.className = 'entry' + (has ? '' : ' locked') + (t.secret ? ' secret' : '') + (isGlobal && has && g.sampleBy[t.id] ? ' is-clickable' : '');
+        e.style.animationDelay = (i * 0.018) + 's';
+
+        if (isGlobal) {
+          const pill = document.createElement('span');
+          pill.className = 'entry-count' + (cnt > 0 ? ' is-found' : '');
+          pill.textContent = cnt > 0 ? ('\u00d7' + cnt + ' found') : '0 found';
+          e.appendChild(pill);
+        }
+
         const c = document.createElement('canvas'); c.width = 120 * dpr; c.height = 120 * dpr; e.appendChild(c);
-        const b = document.createElement('b'); b.textContent = has ? (t.secret ? '\u2726 ' + t.name : t.name) : (t.secret ? '\u2726 ??? \u2726' : '???'); e.appendChild(b);
-        const s = document.createElement('small'); s.textContent = has ? t.desc : t.hint; e.appendChild(s);
+        const b = document.createElement('b');
+        b.textContent = has
+          ? (t.secret ? '\u2726 ' + t.name : t.name)
+          : (t.secret ? '\u2726 ??? \u2726' : '???');
+        e.appendChild(b);
+
+        const s = document.createElement('small');
+        if (isGlobal) {
+          if (has) {
+            const first = g.firstBy[t.id];
+            s.textContent = first ? ('first by ' + first.author + ' \u00b7 ' + t.desc) : t.desc;
+          } else {
+            s.textContent = '???';
+          }
+        } else {
+          s.textContent = has ? t.desc : t.hint;
+        }
+        e.appendChild(s);
+
+        if (isGlobal && has && g.sampleBy[t.id]) {
+          e.title = 'Click to inspect a real global ' + t.name;
+          e.addEventListener('click', () => {
+            tap();
+            shelf.inspect(g.sampleBy[t.id]);
+          });
+        }
+
         target.appendChild(e);
         const v = { t: t, has: has, c: c, x: c.getContext('2d'), dpr: dpr };
-        if (has && t.id !== 'annihilation') { v.spec = PL.presetSpec(t.id); v.body = new PL.Body(v.spec); const ext = PL.bodyExtent(v.spec); v.r = Math.min(40 * (0.75 + v.spec.size * 0.25), 54 / ext); }
+        if (has && t.id !== 'annihilation') {
+          v.spec = (isGlobal && g.sampleBy[t.id] && g.sampleBy[t.id].spec) ? g.sampleBy[t.id].spec : PL.presetSpec(t.id);
+          v.body = new PL.Body(v.spec);
+          const ext = PL.bodyExtent(v.spec);
+          v.r = Math.min(40 * (0.75 + v.spec.size * 0.25), 54 / ext);
+        }
         bookViews.push(v);
         drawEntry(v, 0);
       });
     }
     addEntries(normals, bookGrid);
     addEntries(secrets, secretGrid);
+
     let last = 0;
     const loop = (now) => {
       if (bookEl.hidden) return;
@@ -819,6 +937,22 @@
     };
     cancelAnimationFrame(bookRaf); bookRaf = requestAnimationFrame(loop);
   }
+
+  function openBook(targetMode) {
+    tap();
+    if (targetMode === 'global' || targetMode === 'mine') bookMode = targetMode;
+    bookEl.hidden = false;
+    syncBookTabs();
+    renderBookContents(bookMode === 'global' && !cachedItems);
+    if (bookMode === 'global') {
+      store.listWithMode().then((r) => {
+        applyStoreResult(r);
+        if (!bookEl.hidden && bookMode === 'global') renderBookContents(false);
+      }).catch(() => {});
+    }
+  }
+  function openGlobalIndex() { openBook('global'); }
+
   function drawEntry(v, t) {
     const c = v.x; c.setTransform(v.dpr, 0, 0, v.dpr, 0, 0); c.clearRect(0, 0, 120, 120);
     if (!v.has) {
@@ -839,8 +973,41 @@
     PL.drawBody(c, v.body, 60, 60, v.r, { t: t, dpr: v.dpr, lw: 3, halo: 0.75, lazy: true });
   }
   function closeBook() { bookEl.hidden = true; cancelAnimationFrame(bookRaf); }
-  $('bookBtn').addEventListener('click', openBook);
+  $('bookBtn').addEventListener('click', () => openBook('mine'));
+  $('globalBtn').addEventListener('click', openGlobalIndex);
+  $('titleGlobalBtn').addEventListener('click', openGlobalIndex);
+  $('labGlobalBtn').addEventListener('click', openGlobalIndex);
   $('bookClose').addEventListener('click', () => { tap(); closeBook(); });
+  bookRefreshBtn.addEventListener('click', () => {
+    tap();
+    bookLiveTag.textContent = 'syncing\u2026';
+    store.listWithMode().then((r) => {
+      applyStoreResult(r);
+      if (!bookEl.hidden && bookMode === 'global') renderBookContents(false);
+    }).catch(() => {});
+  });
+  $('bookModeSeg').querySelectorAll('.seg-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      tap();
+      bookMode = b.dataset.bmode;
+      syncBookTabs();
+      renderBookContents(false);
+      if (bookMode === 'global') {
+        store.listWithMode().then((r) => {
+          applyStoreResult(r);
+          if (!bookEl.hidden && bookMode === 'global') renderBookContents(false);
+        }).catch(() => {});
+      }
+    });
+  });
+  $('bookFilterSeg').querySelectorAll('.seg-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      tap();
+      bookFilter = b.dataset.bfilter;
+      syncBookTabs();
+      renderBookContents(false);
+    });
+  });
   bookEl.addEventListener('pointerdown', (e) => { if (e.target === bookEl) closeBook(); });
 
   // ---------------------------------------------------------------- lab
@@ -850,7 +1017,7 @@
     if (items) { shelf.show(items, { highlightId: highlightId }); return; }
     tap();
     shelf.show(cachedItems || [], { loading: !cachedItems });
-    store.listWithMode().then((r) => { cachedItems = r.items; cachedMode = r.mode; if (shelf.open) shelf.setItems(r.items); }).catch(() => {});
+    store.listWithMode().then((r) => { applyStoreResult(r); if (shelf.open) shelf.setItems(r.items); }).catch(() => {});
   }
   $('labBtn').addEventListener('click', () => openLab());
   $('titleLabBtn').addEventListener('click', () => openLab());
@@ -859,19 +1026,53 @@
   $('emptyBtn').addEventListener('click', () => { tap(); emptyBeaker(); });
   logo.addEventListener('click', () => { logo.classList.remove('jig'); void logo.offsetWidth; logo.classList.add('jig'); sfx.play('pop', { vol: 0.4, rate: 0.9 }); });
 
-  // ---------------------------------------------------------------- sneaky admin panel (press L)
-  const adminEl = $('admin'), admType = $('admType'), admShelfList = $('admShelfList'), admShelfCount = $('admShelfCount'), admClearBtn = $('admClearShelf');
-  let clearConfirmT = 0;
-  (function initAdminSelect() {
+  // ---------------------------------------------------------------- admin panel (press 1 — or L — to toggle & spawn any body!)
+  const adminEl = $('admin'), admType = $('admType'), admSpawnGrid = $('admSpawnGrid'), admShelfList = $('admShelfList'), admShelfCount = $('admShelfCount'), admClearBtn = $('admClearShelf');
+  let clearConfirmT = 0, admClickMode = 'pour';
+
+  function spawnAdminType(typeId) {
+    tap();
+    if (typeId === 'annihilation') {
+      ensureBenchNow(); beaker.add('hydrogen', -0.05); beaker.add('antimatter', 0.05); boom();
+      return;
+    }
+    if (!PL.PRESETS[typeId]) return;
+    admType.value = typeId;
+    if (admClickMode === 'pour') {
+      if (loadPresetIntoBeaker(typeId)) startPour();
+    } else {
+      if (loadPresetIntoBeaker(typeId)) toast('filled beaker for ' + PL.TYPE[typeId].name);
+    }
+  }
+
+  (function initAdminControls() {
     const gSec = document.createElement('optgroup'); gSec.label = '\u2726 secret recipes';
     const gStd = document.createElement('optgroup'); gStd.label = 'standard bodies';
-    PL.TYPES.forEach((t) => {
-      if (t.id === 'annihilation' || !PL.PRESETS[t.id]) return;
-      const opt = document.createElement('option'); opt.value = t.id;
-      opt.textContent = (t.secret ? '\u2726 ' : '') + t.name;
-      (t.secret ? gSec : gStd).appendChild(opt);
+    const ordered = PL.TYPES.filter((t) => t.secret).concat(PL.TYPES.filter((t) => !t.secret));
+    ordered.forEach((t) => {
+      if (t.id !== 'annihilation' && PL.PRESETS[t.id]) {
+        const opt = document.createElement('option'); opt.value = t.id;
+        opt.textContent = (t.secret ? '\u2726 ' : '') + t.name;
+        (t.secret ? gSec : gStd).appendChild(opt);
+      }
+      if (admSpawnGrid) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'adm-spawn-chip' + (t.secret ? ' is-secret' : '') + (t.id === 'annihilation' ? ' is-boom' : '');
+        btn.dataset.spawnType = t.id;
+        btn.textContent = t.secret ? ('\u2726 ' + t.name) : (t.id === 'annihilation' ? '\uD83D\uDCA5 annihilation' : t.name);
+        btn.title = 'Spawn ' + t.name;
+        btn.addEventListener('click', () => spawnAdminType(t.id));
+        admSpawnGrid.appendChild(btn);
+      }
     });
     admType.appendChild(gSec); admType.appendChild(gStd);
+
+    const mPour = $('admModePour'), mFill = $('admModeFill');
+    if (mPour && mFill) {
+      mPour.addEventListener('click', () => { tap(); admClickMode = 'pour'; mPour.classList.add('on'); mFill.classList.remove('on'); });
+      mFill.addEventListener('click', () => { tap(); admClickMode = 'fill'; mFill.classList.add('on'); mPour.classList.remove('on'); });
+    }
   })();
 
   function ensureBenchNow() {
@@ -913,8 +1114,9 @@
         tap(); del.disabled = true;
         const r = await store.remove(it.id);
         if (r && r.ok) {
-          cachedItems = r.all; cachedMode = r.mode;
+          applyStoreResult(r);
           if (shelf.open) shelf.setItems(r.all);
+          if (!bookEl.hidden && bookMode === 'global') renderBookContents(false);
           renderAdminShelf(r.all);
           toast('removed ' + it.name + ' from shelf');
         } else { del.disabled = false; toast('could not remove item'); }
@@ -927,8 +1129,9 @@
   function refreshAdminShelf() {
     admShelfCount.textContent = '(\u2026)';
     store.listWithMode().then((r) => {
-      cachedItems = r.items; cachedMode = r.mode;
+      applyStoreResult(r);
       if (shelf.open) shelf.setItems(r.items);
+      if (!bookEl.hidden && bookMode === 'global') renderBookContents(false);
       renderAdminShelf(r.items);
     }).catch(() => renderAdminShelf(cachedItems || []));
   }
@@ -972,13 +1175,13 @@
   });
   $('admUnlock').addEventListener('click', () => {
     tap(); PL.TYPES.forEach((t) => found.add(t.id)); saveBook(); badge(true);
-    if (!bookEl.hidden) openBook();
+    if (!bookEl.hidden) renderBookContents(false);
     sfx.play('chime', { vol: 0.45 });
     toast('all ' + PL.TYPES.length + ' discoveries unlocked!');
   });
   $('admResetBook').addEventListener('click', () => {
     tap(); found.clear(); saveBook(); badge(true);
-    if (!bookEl.hidden) openBook();
+    if (!bookEl.hidden) renderBookContents(false);
     toast('discovery book reset');
   });
   $('admRefresh').addEventListener('click', () => { tap(); refreshAdminShelf(); });
@@ -993,8 +1196,10 @@
     const r = await store.clear();
     admClearBtn.disabled = false; admClearBtn.textContent = 'clear shelf';
     if (r && r.ok) {
-      cachedItems = []; cachedMode = r.mode;
+      cachedItems = []; cachedCounts = {}; cachedMode = r.mode;
+      updateGlobalBadge();
       if (shelf.open) shelf.setItems([]);
+      if (!bookEl.hidden && bookMode === 'global') renderBookContents(false);
       renderAdminShelf([]);
       toast('shelf cleared');
     }
@@ -1002,13 +1207,13 @@
 
   // ---------------------------------------------------------------- keyboard
   document.addEventListener('keydown', (e) => {
-    const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
+    const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable);
     if (typing) {
       if (e.key === 'Enter' && mode === 'name') { e.preventDefault(); save(); }
       if (e.key === 'Escape' && mode === 'name') { nameCard.hidden = true; showResult(true); }
       return;
     }
-    if ((e.key === 'l' || e.key === 'L') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
+    if ((e.key === '1' || e.code === 'Digit1' || e.key === 'l' || e.key === 'L') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
       e.preventDefault(); toggleAdmin(); return;
     }
     if (e.key === 'Escape') {

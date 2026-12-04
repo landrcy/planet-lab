@@ -32,18 +32,41 @@
     return (/[?&]store=test\b/.test(q) || /[?&]preview=1\b/.test(q)) ? TEST_URL : LIVE_URL;
   }
 
+  var LOCAL_COUNTS_KEY = 'planetlab:counts:v1';
+  function cleanCounts(obj) {
+    var out = {};
+    if (!obj || typeof obj !== 'object') return out;
+    Object.keys(obj).forEach(function (k) {
+      if (PL.TYPE && PL.TYPE[k]) {
+        var v = Math.max(0, Math.round(+obj[k] || 0));
+        if (v > 0) out[k] = v;
+      }
+    });
+    return out;
+  }
+  function mergeCounts(a, b) {
+    var out = cleanCounts(a), cb = cleanCounts(b);
+    Object.keys(cb).forEach(function (k) { out[k] = Math.max(out[k] || 0, cb[k]); });
+    return out;
+  }
+
   function open() {
     var url = pickUrl(), forceLocal = /[?&]local=1\b/.test((root.location && location.search) || '');
     function lRead() { try { return cleanList(JSON.parse(localStorage.getItem(LOCAL_KEY))); } catch (e) { return []; } }
     function lWrite(l) { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(l.slice(-MAX))); } catch (e) {} }
-    async function rRead() {
+    function lcRead() { try { return cleanCounts(JSON.parse(localStorage.getItem(LOCAL_COUNTS_KEY))); } catch (e) { return {}; } }
+    function lcWrite(c) { try { localStorage.setItem(LOCAL_COUNTS_KEY, JSON.stringify(cleanCounts(c))); } catch (e) {} }
+    async function rReadRaw() {
       var r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error('read ' + r.status);
-      var t = (await r.text()).trim(); if (!t) return [];
+      var t = (await r.text()).trim(); if (!t) return { items: [], counts: {} };
       var j; try { j = JSON.parse(t); } catch (e) { throw new Error('bad json'); }
-      return cleanList(j && j.items);
+      return { items: cleanList(j && j.items), counts: cleanCounts(j && j.counts) };
     }
-    async function rWrite(list) {
-      var r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ v: 1, items: list.slice(-MAX) }) });
+    async function rWriteRaw(list, counts) {
+      var payload = { v: 1, items: list.slice(-MAX) };
+      var cc = cleanCounts(counts);
+      if (Object.keys(cc).length) payload.counts = cc;
+      var r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) });
       if (!r.ok) throw new Error('write ' + r.status);
     }
     function merge(a, b) {
@@ -53,9 +76,16 @@
     return {
       url: url, isTest: url === TEST_URL, forceLocal: forceLocal, visitor: visitorId(),
       async listWithMode() {
-        if (forceLocal) return { items: lRead(), mode: 'local' };
-        try { var l = await rRead(); lWrite(merge(lRead().filter(function (x) { return x._local; }), l)); return { items: l, mode: 'remote' }; }
-        catch (e) { return { items: lRead(), mode: 'local' }; }
+        if (forceLocal) return { items: lRead(), counts: lcRead(), mode: 'local' };
+        try {
+          var raw = await rReadRaw();
+          lWrite(merge(lRead().filter(function (x) { return x._local; }), raw.items));
+          var mc = mergeCounts(lcRead(), raw.counts);
+          lcWrite(mc);
+          return { items: raw.items, counts: raw.counts, mode: 'remote' };
+        } catch (e) {
+          return { items: lRead(), counts: lcRead(), mode: 'local' };
+        }
       },
       async list() {
         var r = await this.listWithMode();
@@ -67,41 +97,61 @@
         if (!forceLocal) {
           for (var attempt = 0; attempt < 3; attempt++) {
             try {
-              var fresh = await rRead();
-              mine.n = fresh.reduce(function (m, x) { return Math.max(m, x.n); }, 0) + 1;
-              var all = merge(fresh, [mine]);
-              await rWrite(all);
-              var check = await rRead();
-              if (check.some(function (x) { return x.id === mine.id; })) { lWrite(check); return { ok: true, item: mine, all: check, mode: 'remote' }; }
+              var fresh = await rReadRaw();
+              mine.n = fresh.items.reduce(function (m, x) { return Math.max(m, x.n); }, 0) + 1;
+              var all = merge(fresh.items, [mine]);
+              await rWriteRaw(all, fresh.counts);
+              var check = await rReadRaw();
+              if (check.items.some(function (x) { return x.id === mine.id; })) {
+                lWrite(check.items); lcWrite(mergeCounts(lcRead(), check.counts));
+                return { ok: true, item: mine, all: check.items, counts: check.counts, mode: 'remote' };
+              }
             } catch (e) { /* retry */ }
           }
         }
         var local = merge(lRead(), [mine]); lWrite(local);
-        return { ok: true, item: mine, all: local, mode: 'local' };
+        return { ok: true, item: mine, all: local, counts: lcRead(), mode: 'local' };
+      },
+      async recordCount(typeId) {
+        if (!PL.TYPE || !PL.TYPE[typeId]) return { ok: false };
+        var lc = lcRead(); lc[typeId] = (lc[typeId] || 0) + 1; lcWrite(lc);
+        if (!forceLocal) {
+          for (var attempt = 0; attempt < 2; attempt++) {
+            try {
+              var fresh = await rReadRaw();
+              var nextC = cleanCounts(fresh.counts);
+              nextC[typeId] = (nextC[typeId] || 0) + 1;
+              await rWriteRaw(fresh.items, nextC);
+              lcWrite(mergeCounts(lc, nextC));
+              return { ok: true, items: fresh.items, counts: nextC, mode: 'remote' };
+            } catch (e) { /* retry */ }
+          }
+        }
+        return { ok: true, items: lRead(), counts: lc, mode: 'local' };
       },
       async remove(id) {
         if (!id) return { ok: false };
         if (!forceLocal) {
           for (var attempt = 0; attempt < 2; attempt++) {
             try {
-              var fresh = await rRead();
-              var next = fresh.filter(function (x) { return x.id !== id; });
-              await rWrite(next);
+              var fresh = await rReadRaw();
+              var next = fresh.items.filter(function (x) { return x.id !== id; });
+              await rWriteRaw(next, fresh.counts);
               lWrite(next);
-              return { ok: true, all: next, mode: 'remote' };
+              return { ok: true, all: next, counts: fresh.counts, mode: 'remote' };
             } catch (e) { /* retry */ }
           }
         }
         var loc = lRead().filter(function (x) { return x.id !== id; });
         lWrite(loc);
-        return { ok: true, all: loc, mode: 'local' };
+        return { ok: true, all: loc, counts: lcRead(), mode: 'local' };
       },
       async clear() {
         if (!forceLocal) {
-          try { await rWrite([]); lWrite([]); return { ok: true, all: [], mode: 'remote' }; } catch (e) {}
+          try { await rWriteRaw([], {}); lWrite([]); lcWrite({}); return { ok: true, all: [], counts: {}, mode: 'remote' }; } catch (e) {}
         }
-        lWrite([]);
-        return { ok: true, all: [], mode: 'local' };
+        lWrite([]); lcWrite({});
+        return { ok: true, all: [], counts: {}, mode: 'local' };
       }
     };
   }

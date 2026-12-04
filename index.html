@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=3" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
 </head>
 <body class="is-title">
   <canvas id="stage" aria-label="Planet Lab bench"></canvas>
@@ -18,6 +18,7 @@
     <h1 id="titleWord" aria-label="planet lab"></h1>
     <div class="title-actions">
       <button class="pill pill-dark pill-big" id="startBtn">start mixing</button>
+      <button class="pill pill-big" id="titleGlobalBtn">global index</button>
       <button class="pill pill-big" id="titleLabBtn">the lab</button>
     </div>
   </section>
@@ -29,7 +30,8 @@
       <button class="pill" id="swirlBtn" title="Hold to swirl">swirl</button>
       <button class="pill" id="pourBtn" disabled>pour</button>
       <button class="pill" id="emptyBtn" disabled>empty</button>
-      <button class="pill" id="bookBtn">book <span class="badge" id="bookCount">0</span></button>
+      <button class="pill" id="globalBtn">global index <span class="badge" id="globalCount">0</span></button>
+      <button class="pill" id="bookBtn">my book <span class="badge" id="bookCount">0</span></button>
       <button class="pill" id="labBtn">the lab</button>
     </nav>
   </header>
@@ -75,13 +77,26 @@
     </div>
   </div>
 
-  <!-- Discovery book -->
+  <!-- Discovery Book & Global Index -->
   <div id="book" class="modal" hidden>
     <div class="sheet">
       <div class="sheet-head">
-        <h2>discovery book</h2>
+        <h2 id="bookHeading">global index</h2>
+        <div class="seg seg-sm" id="bookModeSeg" role="tablist">
+          <button class="seg-btn on" data-bmode="global">global index</button>
+          <button class="seg-btn" data-bmode="mine">my book</button>
+        </div>
         <div class="sheet-sub" id="bookSub">0 / 26 found</div>
+        <button class="pill" id="bookRefresh" title="Refresh global discoveries" hidden>refresh</button>
         <button class="pill" id="bookClose">close</button>
+      </div>
+      <div class="book-filter-bar" id="bookFilterBar" hidden>
+        <div class="seg seg-xs" id="bookFilterSeg" role="tablist">
+          <button class="seg-btn on" data-bfilter="all">all</button>
+          <button class="seg-btn" data-bfilter="found">discovered</button>
+          <button class="seg-btn" data-bfilter="missing">not found yet</button>
+        </div>
+        <span class="book-live-tag" id="bookLiveTag"></span>
       </div>
       <div class="book-grid" id="bookGrid"></div>
       <div class="book-sec-head" id="secretHead"><span>&#10022; secret discoveries</span><small id="secretSub">0 / 5 found</small></div>
@@ -99,6 +114,7 @@
           <button class="seg-btn" data-filter="mine">mine</button>
         </div>
         <span class="lab-count" id="labCount"></span>
+        <button class="pill" id="labGlobalBtn">global index</button>
         <button class="pill pill-dark" id="labBack">back to mixing</button>
       </div>
       <div id="shelves"></div>
@@ -120,15 +136,25 @@
     </div>
   </div>
 
-  <!-- Sneaky admin panel (press L to toggle) -->
+  <!-- Admin Panel (press 1 to toggle — spawn any cosmic body!) -->
   <aside id="admin" hidden aria-label="Lab admin">
     <div class="adm-head">
       <strong>lab admin</strong>
-      <kbd>L</kbd>
+      <kbd>1</kbd>
       <button class="adm-x" id="admClose" aria-label="Close">&times;</button>
     </div>
     <div class="adm-sec">
-      <div class="adm-lbl">spawn &amp; pour</div>
+      <div class="adm-lbl">
+        <span>quick spawn (click any!)</span>
+        <div class="adm-mode-pills">
+          <button class="adm-mini on" id="admModePour" title="Click spawns &amp; pours immediately">pour</button>
+          <button class="adm-mini" id="admModeFill" title="Click loads recipe into beaker">beaker</button>
+        </div>
+      </div>
+      <div class="adm-spawn-grid" id="admSpawnGrid"></div>
+    </div>
+    <div class="adm-sec">
+      <div class="adm-lbl">selected recipe</div>
       <select id="admType" class="adm-sel" aria-label="Choose body"></select>
       <div class="adm-row">
         <button class="adm-btn adm-dark" id="admPour">pour it</button>
@@ -163,14 +189,14 @@
 
   <div id="toast" role="status"></div>
 
-  <script src="js/util.js?v=3"></script>
-  <script src="js/data.js?v=3"></script>
-  <script src="js/sfx.js?v=3"></script>
-  <script src="js/body.js?v=3"></script>
-  <script src="js/beaker.js?v=3"></script>
-  <script src="js/fx.js?v=3"></script>
-  <script src="js/store.js?v=3"></script>
-  <script src="js/shelf.js?v=3"></script>
-  <script src="js/app.js?v=3"></script>
+  <script src="js/util.js?v=4"></script>
+  <script src="js/data.js?v=4"></script>
+  <script src="js/sfx.js?v=4"></script>
+  <script src="js/body.js?v=4"></script>
+  <script src="js/beaker.js?v=4"></script>
+  <script src="js/fx.js?v=4"></script>
+  <script src="js/store.js?v=4"></script>
+  <script src="js/shelf.js?v=4"></script>
+  <script src="js/app.js?v=4"></script>
 </body>
 </html>
