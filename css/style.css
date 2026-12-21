@@ -18,6 +18,7 @@
 }
 
 html, body { width: 100%; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--font); user-select: none; -webkit-user-select: none; }
+[hidden] { display: none !important; }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 input { font: inherit; color: inherit; }
 
@@ -82,8 +83,8 @@ body.is-bench #contents { transform: translate(0, -50%); }
 body.is-busy #contents { transform: translate(-340px, -50%); transition-delay: 0s; }
 .contents-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 15px; color: var(--ink-soft); margin-bottom: 8px; }
 #scoopCount { font-size: 13px; font-weight: 600; opacity: .85; }
-.scoops { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; margin-bottom: 10px; }
-.scoops i { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--ink); background: #fff; transition: transform .4s var(--spring), background .2s; }
+.scoops { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-bottom: 10px; }
+.scoops i { width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; transition: transform .4s var(--spring), background .2s; }
 .scoops i.full { transform: scale(1.1); }
 #contentsList { list-style: none; display: flex; flex-direction: column; gap: 6px; min-height: 28px; max-height: 260px; overflow: auto; }
 #contentsList li { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 16px; animation: chipIn .5s var(--spring); }
@@ -351,5 +352,119 @@ body.is-title #topbar .pills, body.is-title #contents, body.is-title #panel { vi
 .adm-spawn-chip:active { transform: scale(.95); }
 .adm-spawn-chip.is-secret { background: #fff7db; border-color: #b58112; color: #6e4b00; }
 .adm-spawn-chip.is-secret:hover { background: #ffd859; color: var(--ink); border-color: var(--ink); }
+.adm-spawn-chip.is-mythic { background: linear-gradient(135deg, #f6e8ff 0%, #dff8ff 50%, #fff2cc 100%); border-color: #7c4dff; color: #391c7a; }
+.adm-spawn-chip.is-mythic:hover { background: linear-gradient(135deg, #d8b4ff 0%, #8cecff 50%, #ffe072 100%); color: var(--ink); border-color: var(--ink); }
 .adm-spawn-chip.is-boom { background: #fff0f4; border-color: #b4234a; color: #b4234a; }
 .adm-spawn-chip.is-boom:hover { background: #b4234a; color: #fff; }
+.adm-tier-pills { display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap; }
+
+/* ---------- Planet Lab v5: Apparatus Dock, Telemetry, Mythic Tier & Search ---------- */
+#apparatus {
+  position: fixed; right: 28px; top: 50%; transform: translate(340px, -50%); width: 224px; z-index: 4;
+  background: var(--glass); border-radius: 22px; box-shadow: var(--shadow-md); padding: 15px 15px 14px;
+  transition: transform .6s var(--spring) .12s;
+}
+body.is-bench #apparatus { transform: translate(0, -50%); }
+body.is-busy #apparatus { transform: translate(340px, -50%); transition-delay: 0s; }
+.app-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 15px; color: var(--ink-soft); margin-bottom: 8px; }
+.app-state { font-size: 12px; font-weight: 700; color: var(--ink); background: #f2f4f8; padding: 3px 9px; border-radius: 999px; }
+.app-lbl { font-size: 12.5px; font-weight: 600; color: var(--ink-soft); margin: 9px 0 5px; }
+.app-lbl:first-of-type { margin-top: 2px; }
+.app-grid-4 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.app-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.app-btn {
+  height: 33px; border-radius: 999px; border: 2.5px solid var(--ink); background: #fff; color: var(--ink);
+  font-size: 13.5px; font-weight: 600;
+  transition: transform .28s var(--spring), background .18s, color .18s, opacity .18s;
+}
+.app-btn:hover:not(:disabled) { transform: translateY(-1px) scale(1.03); }
+.app-btn:active:not(:disabled) { transform: scale(.93); }
+.app-btn:disabled { opacity: .35; cursor: default; }
+.app-btn.on { background: var(--ink); color: #fff; }
+.app-btn.on[data-temp="cryo"] { background: #bfeaff; color: var(--ink); }
+.app-btn.on[data-temp="flame"] { background: #ffb566; color: var(--ink); }
+.app-btn.on[data-temp="superheat"] { background: linear-gradient(135deg, #6ef7ff 0%, #ffe066 100%); color: var(--ink); }
+.app-btn.on[data-press="crush"] { background: #d6ccff; color: var(--ink); }
+.field-tag {
+  margin-top: 10px; text-align: center; font-size: 12.5px; font-weight: 700; color: #2a1d66;
+  background: linear-gradient(135deg, #dff9ff 0%, #ead8ff 100%);
+  border: 2px solid var(--ink); border-radius: 999px; padding: 5px 10px;
+  animation: chipIn .45s var(--spring);
+}
+.field-tag[hidden] { display: none; }
+
+/* Telemetry pills on Result Card & Inspect */
+.card-stats { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.card-stats:empty { display: none; }
+.in-stats { justify-content: flex-start; margin: 6px 0 4px; }
+.stat-pill {
+  display: inline-flex; align-items: baseline; gap: 5px;
+  padding: 4px 11px; border-radius: 999px;
+  background: #f5f7fa; border: 2px solid var(--line);
+  font-size: 13px; color: var(--ink);
+}
+.stat-pill small { font-size: 11px; font-weight: 600; color: var(--ink-soft); text-transform: lowercase; }
+.stat-pill b { font-size: 13px; font-weight: 700; }
+.card-tip { font-size: 12.5px; font-weight: 500; color: var(--ink-soft); margin-top: 8px; opacity: .82; }
+.card-tip[hidden] { display: none; }
+.inspect-stage { display: flex; flex-direction: column; align-items: center; flex: none; }
+.inspect-stage canvas { cursor: grab; touch-action: none; }
+.inspect-stage canvas:active { cursor: grabbing; }
+.inspect-tip { font-size: 12.5px; font-weight: 500; color: var(--ink-soft); margin-top: -8px; }
+
+/* Mythic Prismatic Styling (Banner, Kicker, Discovery Book, Shelf Tags, Chips) */
+#celebBanner.is-mythic .celeb-title,
+#celebBanner.is-mythic_world_first .celeb-title {
+  background: linear-gradient(135deg, #ffd8f0 0%, #c8f5ff 36%, #fff1a8 70%, #e4ccff 100%);
+}
+.card-kicker.k-mythic {
+  background: linear-gradient(135deg, #ffd8f0 0%, #c8f5ff 50%, #fff1a8 100%);
+  color: var(--ink); border: 2.5px solid var(--ink);
+}
+.book-sec-head.book-sec-first { margin-top: 6px; padding-top: 0; border-top: 0; }
+.book-sec-head.is-mythic-head span {
+  background: linear-gradient(90deg, #7c4dff 0%, #d63384 52%, #0097a7 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.entry.mythic {
+  border: 2.5px solid #8a63ff;
+  background: linear-gradient(160deg, #faf5ff 0%, #f2fbff 52%, #fffdf2 100%);
+}
+.entry.mythic .entry-count.is-found {
+  background: linear-gradient(135deg, #ffd8f0 0%, #c8f5ff 50%, #fff1a8 100%);
+  color: var(--ink); border-color: var(--ink);
+}
+.rank-pill {
+  padding: 5px 14px; border-radius: 999px; font-size: 14px; font-weight: 700;
+  background: #f5f0ff; color: var(--ink); border: 2px solid var(--ink);
+}
+.rank-pill[hidden] { display: none; }
+.tag span.tag-mythic {
+  background: linear-gradient(135deg, #ffe2f4 0%, #d4f7ff 50%, #fff3b8 100%);
+  box-shadow: 0 0 0 2.5px var(--ink), var(--shadow-sm);
+}
+.chip-mythic { padding: 0 12px; background: linear-gradient(135deg, #ffd8f0 0%, #c8f5ff 50%, #fff1a8 100%); border: 2px solid var(--ink); }
+.chip-env { padding: 0 12px; background: #eef4fb; border: 2px solid var(--line); color: var(--ink-soft); }
+
+/* Lab Shelf Search & Responsive Wrapping */
+.lab-bar { flex-wrap: wrap; row-gap: 10px; }
+.lab-search {
+  height: 44px; min-width: 210px; max-width: 260px; border-radius: 999px;
+  border: 2.5px solid var(--ink); background: #fff; padding: 0 16px;
+  font-size: 15px; font-weight: 500; outline: none; box-shadow: var(--shadow-sm);
+}
+.lab-search:focus { box-shadow: 0 0 0 4px rgba(31,35,41,.1); }
+
+/* Keep side docks crisp & non-overlapping on tighter screens */
+@media (max-width: 1120px) {
+  #contents, #apparatus { width: 196px; padding: 12px; }
+  .sw { width: 72px; }
+  .sw-box { width: 60px; height: 60px; border-radius: 17px; }
+  .swatches { gap: 8px; }
+}
+@media (max-width: 820px) {
+  #contents, #apparatus { display: none; }
+  .sheet-inspect { flex-direction: column; }
+  .sheet-inspect canvas { width: 280px; height: 280px; }
+}
+

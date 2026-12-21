@@ -1,5 +1,5 @@
-/* Planet Lab: the lab. Wooden planks; every creation sits on a straight brass peg rising from a round wooden base.
-   Only visible items are drawn, textures are built a few milliseconds per frame, and the loop only runs while the lab is open. */
+/* Planet Lab v5: the lab shelf. Wooden planks, brass pegs, search + tier/badge filters,
+   prismatic Mythic tags, telemetry display, and interactive drag-to-spin + squish in Inspect. */
 (function (root) {
   'use strict';
   var PL = root.PL, TAU = PL.TAU;
@@ -14,19 +14,24 @@
   function shelfExtent(spec) {
     var e = 1.08;
     if (spec.rings) e = Math.max(e, spec.rings.outer + 0.04);
-    if (PL.isStarlike(spec.type)) e = Math.max(e, spec.type === 'pulsar' ? 1.75 : 1.28);
-    if (spec.type === 'black_hole') e = 2.2;
-    if (spec.type === 'quasar') e = 2.35;
-    if (spec.type === 'dyson_sphere') e = 1.75;
-    if (spec.type === 'living_earth') e = 1.72;
-    if (spec.type === 'supernova') e = 1.5;
-    if (spec.type === 'comet') e = 2.2;
-    if (spec.type === 'lava_world') e = Math.max(e, 1.15);
+    if (PL.isStarlike(spec.type)) e = Math.max(e, spec.type === 'pulsar' ? 1.8 : spec.type === 'magnetar' ? 1.75 : spec.type === 'blue_hypergiant' ? 1.65 : 1.28);
+    switch (spec.type) {
+      case 'black_hole': case 'white_hole': case 'ouroboros_singularity': e = 2.2; break;
+      case 'quasar': case 'hypernova_crown': e = 2.38; break;
+      case 'dyson_sphere': case 'time_crystal_star': case 'antimatter_heart': e = 1.8; break;
+      case 'living_earth': case 'biosphere_ark': case 'primordial_eden': e = Math.max(e, 1.82); break;
+      case 'supernova': case 'kilonova': case 'shattered_planet': e = 1.65; break;
+      case 'ringworld': case 'binary_stars': case 'omega_architect': e = 1.95; break;
+      case 'comet': e = 2.2; break;
+      case 'hot_jupiter': e = Math.max(e, 1.85); break;
+      case 'cryo_moon': case 'aurora_world': case 'crystal_citadel': case 'bose_nova': e = Math.max(e, 1.48); break;
+      case 'lava_world': case 'radioactive_world': e = Math.max(e, 1.18); break;
+    }
     return e;
   }
-  // Fit body + peg + base into a w x h box whose base sits at (bx, by). Returns {x, y, r, len, baseR}.
+
   function fit(spec, w, bx, by, scale) {
-    var tilt = spec.tilt * Math.PI / 180, ext = shelfExtent(spec), s = Math.abs(Math.sin(tilt)), c = Math.cos(tilt);
+    var tilt = spec.tilt * Math.PI / 180, ext = shelfExtent(spec), c = Math.cos(tilt);
     var r = 42 * (0.62 + spec.size * 0.48) * (scale || 1);
     for (var i = 0; i < 40; i++) {
       var len = Math.max(r * 0.55, 22 * (scale || 1)), d = r + len;
@@ -42,7 +47,9 @@
     this.root = document.getElementById('lab');
     this.shelves = document.getElementById('shelves');
     this.count = document.getElementById('labCount');
+    this.searchInput = document.getElementById('labSearch');
     this.filter = 'all';
+    this.query = '';
     this.items = []; this.views = []; this.visible = new Set();
     this.raf = 0; this.open = false; this.visitor = opts && opts.visitor;
     this.onClose = null; this.onTap = null;
@@ -55,16 +62,47 @@
         self.render();
       });
     });
+    if (this.searchInput) {
+      this.searchInput.addEventListener('input', function () {
+        self.query = (self.searchInput.value || '').trim().toLowerCase();
+        self.render();
+      });
+    }
     document.getElementById('labBack').addEventListener('click', function () { if (self.onTap) self.onTap(); self.close(); });
     this.io = ('IntersectionObserver' in root) ? new IntersectionObserver(function (es) {
       es.forEach(function (e) { var v = e.target._view; if (!v) return; if (e.isIntersecting) self.visible.add(v); else self.visible.delete(v); });
     }, { root: this.root, rootMargin: '120px' }) : null;
     var resizeT = 0;
     root.addEventListener('resize', function () { if (!self.open) return; clearTimeout(resizeT); resizeT = setTimeout(function () { self.render(); }, 150); });
-    // inspect
-    this.ins = { root: document.getElementById('inspect'), canvas: document.getElementById('inspectCanvas'), raf: 0, body: null, item: null };
+
+    // Interactive inspect modal (drag-to-spin + click-to-squish!)
+    this.ins = {
+      root: document.getElementById('inspect'), canvas: document.getElementById('inspectCanvas'),
+      raf: 0, body: null, item: null, spinOff: 0, spinVel: 0, sq: new PL.Spring(0, 260, 9), drag: false, lastX: 0, moved: 0
+    };
     document.getElementById('inspectClose').addEventListener('click', function () { if (self.onTap) self.onTap(); self.closeInspect(); });
     this.ins.root.addEventListener('pointerdown', function (e) { if (e.target === self.ins.root) self.closeInspect(); });
+    this.ins.canvas.addEventListener('pointerdown', function (e) {
+      if (!self.ins.item) return;
+      self.ins.drag = true; self.ins.lastX = e.clientX; self.ins.moved = 0;
+      try { self.ins.canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    this.ins.canvas.addEventListener('pointermove', function (e) {
+      if (!self.ins.drag) return;
+      var dx = e.clientX - self.ins.lastX; self.ins.lastX = e.clientX; self.ins.moved += Math.abs(dx);
+      self.ins.spinOff += dx * 0.004;
+      self.ins.spinVel = PL.clamp(dx * 0.14, -4, 4);
+    });
+    function endInsDrag() {
+      if (!self.ins.drag) return;
+      self.ins.drag = false;
+      if (self.ins.moved < 8) {
+        self.ins.sq.kick(3.4);
+        if (PL.sfx) PL.sfx.play('pop', { vol: 0.35, rate: 1.15 });
+      }
+    }
+    this.ins.canvas.addEventListener('pointerup', endInsDrag);
+    this.ins.canvas.addEventListener('pointercancel', endInsDrag);
   }
   var S = Shelf.prototype;
 
@@ -87,12 +125,22 @@
 
   S.list = function () {
     var self = this, list = this.items.slice().sort(function (a, b) { return (b.n - a.n) || (b.ts - a.ts); });
-    if (this.filter === 'mine') return list.filter(function (x) { return x.visitor && x.visitor === self.visitor; });
-    if (list.length < 5) {
-      var starters = ['gas_giant', 'ocean_planet', 'star', 'black_hole', 'ice_giant', 'lava_world', 'galaxy'].slice(0, 7 - list.length);
+    if (this.filter === 'mine') list = list.filter(function (x) { return x.visitor && x.visitor === self.visitor; });
+    else if (this.filter === 'world_first') list = list.filter(function (x) { return x.badge === 'world_first'; });
+    else if (this.filter === 'mythic') list = list.filter(function (x) { return x.badge === 'mythic' || (PL.TYPE[x.spec.type] && PL.TYPE[x.spec.type].mythic); });
+    else if (this.filter === 'secret') list = list.filter(function (x) { return x.badge === 'secret' || (PL.TYPE[x.spec.type] && PL.TYPE[x.spec.type].secret); });
+    else if (list.length < 5 && !this.query) {
+      var starters = ['gas_giant', 'ocean_planet', 'star', 'black_hole', 'aurora_world', 'lava_world', 'galaxy'].slice(0, 7 - list.length);
       starters.forEach(function (t, i) {
         var spec = PL.presetSpec(t, 4100 + i * 37);
         list.push({ id: 'starter-' + t, n: -1, ts: 0, name: spec.name, author: 'planet lab', visitor: '', spec: spec, starter: true });
+      });
+    }
+    if (this.query) {
+      var q = this.query;
+      list = list.filter(function (x) {
+        var tName = (PL.TYPE[x.spec.type] && PL.TYPE[x.spec.type].name) || '';
+        return (x.name || '').toLowerCase().indexOf(q) >= 0 || (x.author || '').toLowerCase().indexOf(q) >= 0 || tName.toLowerCase().indexOf(q) >= 0;
       });
     }
     return list;
@@ -102,10 +150,13 @@
     var self = this, host = this.shelves;
     this.views.forEach(function (v) { if (self.io) self.io.unobserve(v.wrap); });
     this.views = []; this.visible.clear(); host.innerHTML = '';
-    var list = this.list(), real = this.items.length, mine = this.items.filter(function (x) { return x.visitor && x.visitor === self.visitor; }).length;
-    this.count.textContent = loading ? 'loading\u2026' : (this.filter === 'mine' ? mine + (mine === 1 ? ' creation' : ' creations') : real + (real === 1 ? ' creation' : ' creations'));
+    var list = this.list(), real = this.items.length;
+    this.count.textContent = loading ? 'loading\u2026' : (this.filter === 'all' && !this.query
+      ? real + (real === 1 ? ' creation' : ' creations')
+      : list.length + (list.length === 1 ? ' shown' : ' shown'));
     if (!list.length) {
-      host.appendChild(el('p', 'lab-empty', this.filter === 'mine' ? 'Nothing of yours on the shelf yet. Go make something!' : 'The shelf is empty.'));
+      var msg = this.query ? 'No matching creations on the shelf.' : this.filter === 'mine' ? 'Nothing of yours on the shelf yet. Go make something!' : 'No creations in this filter yet.';
+      host.appendChild(el('p', 'lab-empty', msg));
       return;
     }
     var width = Math.min(this.root.clientWidth, 1240) - 60, per = Math.max(2, Math.floor((width - 60 + GAP) / (ITEM_W + GAP)));
@@ -123,9 +174,13 @@
         if (self.highlight && it.id === self.highlight) { wrap.classList.add('fresh'); freshView = v; }
         items.appendChild(wrap);
         var tag = el('div', 'tag'), sp = el('span');
-        var prefix = it.badge === 'world_first' ? '\u2605 ' : (it.badge === 'secret' || (PL.TYPE[it.spec.type] && PL.TYPE[it.spec.type].secret)) ? '\u2726 ' : '';
-        if (it.badge === 'world_first') sp.className = 'tag-gold';
-        else if (it.badge === 'secret' || (PL.TYPE[it.spec.type] && PL.TYPE[it.spec.type].secret)) sp.className = 'tag-secret';
+        var tDef = PL.TYPE[it.spec.type] || {};
+        var isMythic = it.badge === 'mythic' || !!tDef.mythic;
+        var isSecret = it.badge === 'secret' || !!tDef.secret;
+        var prefix = it.badge === 'world_first' ? '\u2605 ' : isMythic ? '\u2756 ' : isSecret ? '\u2726 ' : '';
+        if (isMythic) sp.className = 'tag-mythic';
+        else if (it.badge === 'world_first') sp.className = 'tag-gold';
+        else if (isSecret) sp.className = 'tag-secret';
         sp.appendChild(el('b', null, prefix + it.name)); sp.appendChild(el('small', null, 'by ' + it.author));
         tag.appendChild(sp); tags.appendChild(tag);
         self.views.push(v);
@@ -142,7 +197,6 @@
     var c = v.ctx, f = v.fit, spec = v.item.spec, tilt = spec.tilt * Math.PI / 180;
     c.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
     c.clearRect(0, 0, ITEM_W, ITEM_H);
-    // soft contact shadow on the plank
     c.fillStyle = 'rgba(31,35,41,0.10)'; c.beginPath(); c.ellipse(ITEM_W / 2, BASE_Y + f.baseR * 0.55, f.baseR * 1.05, f.baseR * 0.22, 0, 0, TAU); c.fill();
     PL.drawPeg(c, f.x, f.y, f.r, tilt, { len: f.len, baseR: f.baseR, lw: 3 });
     PL.drawBody(c, v.body, f.x, f.y, f.r, { t: t + v.phase * 10, rot: (t * spec.spin * 0.8) + v.phase, dpr: v.dpr, lw: 3.2, halo: 0.75, lazy: true });
@@ -155,27 +209,48 @@
     function frame(now) {
       if (!self.open) return;
       self.raf = requestAnimationFrame(frame);
-      if (self.ins.item) return; // inspect view has its own loop
+      if (self.ins.item) return;
       var t = now / 1000, deadline = performance.now() + 9;
       self.visible.forEach(function (v) { if (!v.body.ready() && performance.now() < deadline) v.body.work(deadline); });
-      if (now - last < 30) return; // ~30fps is plenty for slow spins
+      if (now - last < 30) return;
       last = now;
       self.visible.forEach(function (v) { self.drawItem(v, t); });
     }
     this.raf = requestAnimationFrame(frame);
   };
 
-  // ---------- inspect ----------
+  // ---------- inspect (with Telemetry + Drag-to-Spin & Squish) ----------
   S.inspect = function (it) {
-    var I = this.ins, self = this;
+    var I = this.ins;
     I.item = it; I.body = new PL.Body(it.spec, { hi: true });
-    document.getElementById('inType').textContent = (PL.TYPE[it.spec.type] || {}).name || '';
+    I.spinOff = 0; I.spinVel = 0; I.sq.x = 0; I.sq.v = 0;
+    var tDef = PL.TYPE[it.spec.type] || {};
+    document.getElementById('inType').textContent = tDef.name || '';
     document.getElementById('inName').textContent = it.name;
     document.getElementById('inBy').textContent = 'by ' + it.author + (it.ts ? ' \u00b7 ' + ago(it.ts) : '');
+
+    // Telemetry strip
+    var statsEl = document.getElementById('inStats');
+    if (statsEl && PL.telemetry) {
+      var tel = PL.telemetry(it.spec);
+      statsEl.innerHTML = '';
+      [['mass', tel.mass], ['temp', tel.temp], ['gravity', tel.grav]].forEach(function (pair) {
+        var box = el('span', 'stat-pill');
+        box.appendChild(el('small', null, pair[0]));
+        box.appendChild(el('b', null, pair[1]));
+        statsEl.appendChild(box);
+      });
+    }
+
     var chips = document.getElementById('inChips'); chips.innerHTML = '';
     if (it.badge === 'world_first') chips.appendChild(el('span', 'chip chip-gold', '\u2605 world first'));
     else if (it.badge === 'unique') chips.appendChild(el('span', 'chip chip-unique', '\u2727 original recipe'));
-    if (PL.TYPE[it.spec.type] && PL.TYPE[it.spec.type].secret) chips.appendChild(el('span', 'chip chip-secret', '\u2726 secret discovery'));
+    if (tDef.mythic) chips.appendChild(el('span', 'chip chip-mythic', '\u2756 mythic discovery'));
+    else if (tDef.secret) chips.appendChild(el('span', 'chip chip-secret', '\u2726 secret discovery'));
+    if (it.spec.env) {
+      if (it.spec.env.temp && it.spec.env.temp !== 'ambient') chips.appendChild(el('span', 'chip chip-env', it.spec.env.temp));
+      if (it.spec.env.pressure === 'crush') chips.appendChild(el('span', 'chip chip-env', 'gravity crush'));
+    }
     var cnt = PL.counts(it.spec.ing || []);
     Object.keys(cnt).forEach(function (id) {
       var g = PL.ING_BY[id]; if (!g) return;
@@ -184,21 +259,25 @@
       chips.appendChild(ch);
     });
     if (it.spec.rings) chips.appendChild(el('span', 'chip chip-plain', 'rings'));
+
     I.root.hidden = false;
     var dpr = Math.min(2, root.devicePixelRatio || 1), size = 360, cv = I.canvas, ctx = cv.getContext('2d');
     cv.width = size * dpr; cv.height = size * dpr;
-    var f = fit(it.spec, size, size / 2, size - 72, 2.2), t0 = performance.now(), tilt = it.spec.tilt * Math.PI / 180;
+    var f = fit(it.spec, size, size / 2, size - 72, 2.2), t0 = performance.now(), last = t0, tilt = it.spec.tilt * Math.PI / 180;
     cancelAnimationFrame(I.raf);
     function frame(now) {
       if (!I.item) return;
       I.raf = requestAnimationFrame(frame);
+      var dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
       I.body.work(performance.now() + 10);
+      I.sq.step(dt);
+      if (!I.drag) { I.spinOff += I.spinVel * dt; I.spinVel *= Math.exp(-dt * 2.6); }
       var t = now / 1000, k = PL.E.back(PL.clamp((now - t0) / 550, 0, 1));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, size, size);
       ctx.fillStyle = 'rgba(31,35,41,0.10)'; ctx.beginPath(); ctx.ellipse(size / 2, size - 72 + f.baseR * 0.55, f.baseR * 1.05, f.baseR * 0.22, 0, 0, TAU); ctx.fill();
       ctx.save(); ctx.translate(size / 2, size - 30); ctx.scale(k, k); ctx.translate(-size / 2, -(size - 30));
       PL.drawPeg(ctx, f.x, f.y, f.r, tilt, { len: f.len, baseR: f.baseR, lw: 5 });
-      PL.drawBody(ctx, I.body, f.x, f.y, f.r, { t: t, rot: t * it.spec.spin, dpr: dpr, lw: 5.5, lazy: true });
+      PL.drawBody(ctx, I.body, f.x, f.y, f.r, { t: t, rot: t * it.spec.spin + I.spinOff, sx: 1 + I.sq.x * 0.08, sy: 1 - I.sq.x * 0.08, dpr: dpr, lw: 5.5, lazy: true });
       ctx.restore();
     }
     I.raf = requestAnimationFrame(frame);

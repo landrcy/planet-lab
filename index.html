@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=4" />
+  <link rel="stylesheet" href="css/style.css?v=5" />
 </head>
 <body class="is-title">
   <canvas id="stage" aria-label="Planet Lab bench"></canvas>
@@ -37,10 +37,33 @@
   </header>
 
   <aside id="contents" aria-live="polite">
-    <div class="contents-head"><span>in the beaker</span><span id="scoopCount">0 / 16</span></div>
+    <div class="contents-head"><span>in the beaker</span><span id="scoopCount">0 / 20</span></div>
     <div class="scoops" id="scoops"></div>
     <ul id="contentsList"></ul>
     <div class="swirl-meter"><span>swirl</span><div class="meter"><i id="swirlFill"></i></div></div>
+  </aside>
+
+  <!-- Physical Lab Apparatus Dock (Temperature, Gravity Press, Turbo Swirl, Undo) -->
+  <aside id="apparatus" aria-label="Lab apparatus">
+    <div class="app-head"><span>lab apparatus</span><span class="app-state" id="appState">room &middot; 1G</span></div>
+    <div class="app-lbl">temperature</div>
+    <div class="app-grid-4" id="tempSeg" role="radiogroup" aria-label="Beaker temperature">
+      <button class="app-btn" data-temp="cryo" title="Cryo chiller (sub-zero frost)">cryo</button>
+      <button class="app-btn on" data-temp="ambient" title="Room temperature">room</button>
+      <button class="app-btn" data-temp="flame" title="Bunsen burner flame">flame</button>
+      <button class="app-btn" data-temp="superheat" title="Blue-gold plasma superheater">super</button>
+    </div>
+    <div class="app-lbl">gravity press</div>
+    <div class="app-grid-2" id="pressSeg" role="radiogroup" aria-label="Gravity press">
+      <button class="app-btn on" data-press="normal" title="Standard 1G gravity">1G</button>
+      <button class="app-btn" data-press="crush" title="High-gravity compression field">crush</button>
+    </div>
+    <div class="app-lbl">bench tools</div>
+    <div class="app-grid-2">
+      <button class="app-btn" id="turboBtn" title="Toggle 2x high-speed swirling">turbo</button>
+      <button class="app-btn" id="undoBtn" disabled title="Remove last ingredient added">undo</button>
+    </div>
+    <div class="field-tag" id="fieldTag" hidden>&#10070; zero-point field active</div>
   </aside>
 
   <div id="hint">drag in circles around the beaker to swirl</div>
@@ -51,7 +74,7 @@
     <div class="fact" id="fact"></div>
   </footer>
 
-  <!-- World-first / Secret / Never-made-before celebration banner -->
+  <!-- World-first / Mythic / Secret / Never-made-before celebration banner -->
   <div id="celebBanner" hidden aria-live="polite">
     <div class="celeb-title" id="celebTitle"></div>
     <div class="celeb-sub" id="celebSub"></div>
@@ -62,7 +85,9 @@
     <div class="card-kicker" id="cardKicker">new discovery!</div>
     <div class="card-type" id="cardType">gas giant</div>
     <div class="card-name" id="cardName">Velora</div>
+    <div class="card-stats" id="cardStats"></div>
     <div class="card-desc" id="cardDesc"></div>
+    <div class="card-tip" id="cardTip">drag the world to spin &middot; click to bounce</div>
     <div class="card-actions" id="cardActions"></div>
   </div>
 
@@ -86,21 +111,37 @@
           <button class="seg-btn on" data-bmode="global">global index</button>
           <button class="seg-btn" data-bmode="mine">my book</button>
         </div>
-        <div class="sheet-sub" id="bookSub">0 / 26 found</div>
+        <span class="rank-pill" id="bookRank" hidden>Lab Intern</span>
+        <div class="sheet-sub" id="bookSub">0 / 60 found</div>
         <button class="pill" id="bookRefresh" title="Refresh global discoveries" hidden>refresh</button>
         <button class="pill" id="bookClose">close</button>
       </div>
-      <div class="book-filter-bar" id="bookFilterBar" hidden>
+      <div class="book-filter-bar" id="bookFilterBar">
+        <div class="seg seg-xs" id="bookTierSeg" role="tablist">
+          <button class="seg-btn on" data-btier="all">all tiers</button>
+          <button class="seg-btn" data-btier="standard">standard</button>
+          <button class="seg-btn" data-btier="secret">&#10022; secret</button>
+          <button class="seg-btn" data-btier="mythic">&#10070; mythic</button>
+        </div>
         <div class="seg seg-xs" id="bookFilterSeg" role="tablist">
           <button class="seg-btn on" data-bfilter="all">all</button>
           <button class="seg-btn" data-bfilter="found">discovered</button>
-          <button class="seg-btn" data-bfilter="missing">not found yet</button>
+          <button class="seg-btn" data-bfilter="missing">not found</button>
         </div>
         <span class="book-live-tag" id="bookLiveTag"></span>
       </div>
-      <div class="book-grid" id="bookGrid"></div>
-      <div class="book-sec-head" id="secretHead"><span>&#10022; secret discoveries</span><small id="secretSub">0 / 5 found</small></div>
-      <div class="book-grid" id="secretGrid"></div>
+      <div id="stdSec">
+        <div class="book-sec-head book-sec-first" id="stdHead"><span>cosmic bodies</span><small id="stdSub">0 / 36 found</small></div>
+        <div class="book-grid" id="bookGrid"></div>
+      </div>
+      <div id="secSec">
+        <div class="book-sec-head" id="secretHead"><span>&#10022; secret discoveries</span><small id="secretSub">0 / 14 found</small></div>
+        <div class="book-grid" id="secretGrid"></div>
+      </div>
+      <div id="mythSec">
+        <div class="book-sec-head is-mythic-head" id="mythicHead"><span>&#10070; mythic anomalies</span><small id="mythicSub">0 / 10 found</small></div>
+        <div class="book-grid" id="mythicGrid"></div>
+      </div>
     </div>
   </div>
 
@@ -112,31 +153,39 @@
         <div class="seg" role="tablist">
           <button class="seg-btn on" data-filter="all">everyone</button>
           <button class="seg-btn" data-filter="mine">mine</button>
+          <button class="seg-btn" data-filter="world_first">&#9733; first</button>
+          <button class="seg-btn" data-filter="mythic">&#10070; mythic</button>
+          <button class="seg-btn" data-filter="secret">&#10022; secret</button>
         </div>
+        <input id="labSearch" class="lab-search" type="search" placeholder="search worlds or creators..." autocomplete="off" />
         <span class="lab-count" id="labCount"></span>
         <button class="pill" id="labGlobalBtn">global index</button>
         <button class="pill pill-dark" id="labBack">back to mixing</button>
       </div>
       <div id="shelves"></div>
-      <p class="lab-foot">sounds from <a href="https://bigsoundbank.com" target="_blank" rel="noopener">BigSoundBank</a> · Joseph Sardin</p>
+      <p class="lab-foot">sounds from <a href="https://bigsoundbank.com" target="_blank" rel="noopener">BigSoundBank</a> &middot; Joseph Sardin</p>
     </div>
   </section>
 
   <!-- Inspect a shelf item -->
   <div id="inspect" class="modal" hidden>
     <div class="sheet sheet-inspect">
-      <canvas id="inspectCanvas" width="420" height="420"></canvas>
+      <div class="inspect-stage">
+        <canvas id="inspectCanvas" width="420" height="420"></canvas>
+        <div class="inspect-tip">drag to spin &middot; click to bounce</div>
+      </div>
       <div class="inspect-info">
         <div class="card-type" id="inType"></div>
         <div class="card-name" id="inName"></div>
         <div class="in-by" id="inBy"></div>
+        <div class="card-stats in-stats" id="inStats"></div>
         <div class="chips" id="inChips"></div>
         <button class="pill" id="inspectClose">close</button>
       </div>
     </div>
   </div>
 
-  <!-- Admin Panel (press 1 to toggle — spawn any cosmic body!) -->
+  <!-- Admin Panel (press 1 to toggle — spawn any of the 60 cosmic bodies!) -->
   <aside id="admin" hidden aria-label="Lab admin">
     <div class="adm-head">
       <strong>lab admin</strong>
@@ -145,11 +194,17 @@
     </div>
     <div class="adm-sec">
       <div class="adm-lbl">
-        <span>quick spawn (click any!)</span>
+        <span>quick spawn (60 bodies)</span>
         <div class="adm-mode-pills">
           <button class="adm-mini on" id="admModePour" title="Click spawns &amp; pours immediately">pour</button>
           <button class="adm-mini" id="admModeFill" title="Click loads recipe into beaker">beaker</button>
         </div>
+      </div>
+      <div class="adm-tier-pills" id="admTierPills">
+        <button class="adm-mini on" data-atier="all">all</button>
+        <button class="adm-mini" data-atier="mythic">&#10070; mythic</button>
+        <button class="adm-mini" data-atier="secret">&#10022; secret</button>
+        <button class="adm-mini" data-atier="standard">std</button>
       </div>
       <div class="adm-spawn-grid" id="admSpawnGrid"></div>
     </div>
@@ -189,14 +244,14 @@
 
   <div id="toast" role="status"></div>
 
-  <script src="js/util.js?v=4"></script>
-  <script src="js/data.js?v=4"></script>
-  <script src="js/sfx.js?v=4"></script>
-  <script src="js/body.js?v=4"></script>
-  <script src="js/beaker.js?v=4"></script>
-  <script src="js/fx.js?v=4"></script>
-  <script src="js/store.js?v=4"></script>
-  <script src="js/shelf.js?v=4"></script>
-  <script src="js/app.js?v=4"></script>
+  <script src="js/util.js?v=5"></script>
+  <script src="js/data.js?v=5"></script>
+  <script src="js/sfx.js?v=5"></script>
+  <script src="js/body.js?v=5"></script>
+  <script src="js/beaker.js?v=5"></script>
+  <script src="js/fx.js?v=5"></script>
+  <script src="js/store.js?v=5"></script>
+  <script src="js/shelf.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>

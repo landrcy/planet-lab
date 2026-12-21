@@ -1,7 +1,6 @@
-/* Planet Lab: the beaker. A little 2D fluid toy.
-   - Each scoop becomes a crisp flat-colour polygon advected by a swirl vortex (so stripes wind into real spirals).
-   - Surface is a 1D spring-wave strip (splashes, sloshing, vortex meniscus dip).
-   - Any tilt is handled with a half-plane clip so the liquid stays level in world space while pouring.
+/* Planet Lab v5: the beaker. A tactile 2D fluid toy with 20-scoop capacity, Undo Last Scoop,
+   and physical lab apparatus effects: Bunsen burner (flame/superheat), Cryo frost rim,
+   Gravity Press compression arcs, and Zero-Point Antimatter containment field.
    All geometry is normalised to beaker height = 1. */
 (function (root) {
   'use strict';
@@ -26,7 +25,7 @@
     for (i = 0; i <= 8; i++) { a = Math.PI / 2 + i / 8 * Math.PI / 2; poly.push([-w + this.rc + Math.cos(a) * this.rc, this.bot - this.rc + Math.sin(a) * this.rc]); }
     poly.push([-w, this.top]);
     this.poly = poly; this.area = polyArea(poly);
-    this.unit = this.area * 0.048; this.max = 16;
+    this.unit = this.area * 0.039; this.max = 20;
     this.N = 46; this.h = new Float32Array(this.N); this.hv = new Float32Array(this.N);
     this.spout = [-w - 0.075, this.top - 0.05];
     this.reset();
@@ -46,7 +45,6 @@
     return w - this.rc + Math.sqrt(Math.max(0, this.rc * this.rc - dy * dy));
   };
 
-  // Height of the liquid's level line for current volume + tilt (half-plane offset c).
   B.solveLevel = function () {
     var th = this.theta, ux = -Math.sin(th), uy = -Math.cos(th), lo = Infinity, hi = -Infinity, i;
     for (i = 0; i < this.poly.length; i++) { var h = this.poly[i][0] * ux + this.poly[i][1] * uy; lo = Math.min(lo, h); hi = Math.max(hi, h); }
@@ -73,7 +71,6 @@
 
   B.target = function () { return PL.avgColor(this.contents.map(function (id) { return PL.ING_BY[id].color; })); };
 
-  // Kick waves + droplets at local x (used while a mini beaker / dropper / scoop is dispensing).
   B.splashAt = function (x, col, strength) {
     var st = strength == null ? 0.55 : strength;
     this.solveLevel();
@@ -89,13 +86,30 @@
     }
   };
 
-  // Drop an ingredient in. x is local (normalised) where it lands.
+  // Undo the most recently added scoop cleanly.
+  B.popLast = function () {
+    if (!this.contents.length) return null;
+    var removed = this.contents.pop();
+    if (!this.contents.length) {
+      this.reset();
+      return removed;
+    }
+    for (var i = this.layers.length - 1; i >= 0; i--) {
+      if (this.layers[i].id === removed) { this.layers.splice(i, 1); break; }
+    }
+    this.volume = Math.max(this.area * 0.085, this.area * 0.085 + (this.contents.length - 1) * this.unit);
+    this.base = this.target();
+    this.solveLevel();
+    for (var k = 0; k < this.N; k++) this.hv[k] += (Math.random() - 0.5) * 0.14;
+    return removed;
+  };
+
   B.add = function (id, x) {
     var g = PL.ING_BY[id]; if (!g || this.full()) return false;
     var first = !this.contents.length;
     this.contents.push(id);
     this.solveLevel();
-    var addVol = first ? this.area * 0.095 : this.unit;
+    var addVol = first ? this.area * 0.085 : this.unit;
     var ys = first ? this.bot - 0.06 : this.surfAt(x), rr = Math.sqrt(addVol / Math.PI) * 0.96;
     if (first) this.base = g.color;
     else {
@@ -105,7 +119,6 @@
     }
     this.volume += addVol;
     this.solveLevel();
-    // splash
     var wl = this.wallHalf(this.levelY());
     for (var k = 0; k < this.N; k++) { var dx = this.colX(k, wl) - x; this.hv[k] += -0.55 * Math.exp(-dx * dx / 0.004); }
     var cnt = 6 + ((Math.random() * 4) | 0);
@@ -119,25 +132,27 @@
     return true;
   };
 
-  B.update = function (dt, t, drive) {
+  B.update = function (dt, t, drive, env) {
     dt = Math.min(dt, 1 / 30);
+    env = env || {};
+    var temp = env.temp || 'ambient', press = env.pressure || 'normal';
     var hasLiquid = this.volume > 1e-5;
-    // swirl dynamics
     if (drive && drive.active) this.omega += (drive.omega - this.omega) * Math.min(1, dt * 4.5);
     else this.omega *= Math.exp(-dt * 0.55);
-    this.omega = PL.clamp(this.omega, -16, 16);
+    this.omega = PL.clamp(this.omega, -18, 18);
     var aw = Math.abs(this.omega);
     if (hasLiquid) { this.swirl += aw * dt * 0.05; this.spin += this.omega * dt; }
     var dth = (this.theta - this.lastTheta) / Math.max(dt, 1e-3); this.lastTheta = this.theta;
     this.solveLevel();
     if (!hasLiquid) { this.updateDrops(dt); return; }
 
-    // surface waves
     var N = this.N, h = this.h, hv = this.hv, wl = this.wallHalf(this.levelY()), w2 = this.wi / 2, mk = 0.00034 * this.omega * this.omega;
+    var boilAmp = temp === 'superheat' ? 0.0085 : temp === 'flame' ? 0.004 : 0;
     var sub = 3, hdt = dt / sub;
     for (var s = 0; s < sub; s++) {
       for (var i = 0; i < N; i++) {
-        var x = this.colX(i, wl), xn = x / w2, target = -mk * (xn * xn - 1 / 3) + 0.0035 * Math.sin(t * 1.7 + i * 0.5) * Math.min(1, aw / 6);
+        var x = this.colX(i, wl), xn = x / w2;
+        var target = -mk * (xn * xn - 1 / 3) + (0.0035 * Math.min(1, aw / 6) + boilAmp) * Math.sin(t * (temp === 'superheat' ? 9.5 : 2.1) + i * 0.65);
         var lap = (i > 0 ? h[i - 1] : h[i]) + (i < N - 1 ? h[i + 1] : h[i]) - 2 * h[i];
         hv[i] += ((target - h[i]) * 70 + lap * 1500 - hv[i] * 3.2 + (this.pourMode ? 0 : dth * x * 0.9)) * hdt;
       }
@@ -146,21 +161,23 @@
       mean /= N; for (i = 0; i < N; i++) h[i] = PL.clamp(h[i] - mean, -0.08, 0.08);
     }
 
-    // base colour drifts toward the true mix as you swirl
     var tgt = this.target();
     this.base = PL.mixHex(this.base || tgt, tgt, PL.clamp(aw * dt * 0.045 + dt * 0.012, 0, 1));
     var glowN = 0; this.contents.forEach(function (id) { if (PL.ING_BY[id].glow) glowN++; });
+    if (temp === 'superheat') glowN += 1.5;
     this.glow = PL.lerp(this.glow, Math.min(1, glowN / 3), dt * 2);
 
     if (!this.pourMode) this.advect(dt, t);
 
-    // bubbles
+    // bubbles (heavily boosted by Bunsen burner, slowed by Cryo)
     var gasN = 0; this.contents.forEach(function (id) { if (PL.ING_BY[id].snd === 'fizz') gasN++; });
-    this.bubbleAcc += dt * (0.5 + gasN * 1.3 + aw * 0.25);
+    var tempRate = temp === 'superheat' ? 8.5 : temp === 'flame' ? 3.5 : temp === 'cryo' ? 0.35 : 1.0;
+    this.bubbleAcc += dt * (0.5 + gasN * 1.3 + aw * 0.25 + (press === 'crush' ? 1.2 : 0)) * tempRate;
     while (this.bubbleAcc > 1) {
       this.bubbleAcc -= 1;
       var bx = (Math.random() * 2 - 1) * (this.wallHalf(this.bot - 0.05) - 0.03);
-      this.bubbles.push({ x: bx, y: this.bot - 0.03, r: 0.006 + Math.random() * 0.013, vy: -0.16 - Math.random() * 0.14, w: Math.random() * TAU });
+      var vyMul = temp === 'superheat' ? 1.9 : temp === 'flame' ? 1.35 : temp === 'cryo' ? 0.55 : 1.0;
+      this.bubbles.push({ x: bx, y: this.bot - 0.03, r: 0.006 + Math.random() * (temp === 'superheat' ? 0.017 : 0.013), vy: (-0.16 - Math.random() * 0.14) * vyMul, w: Math.random() * TAU });
     }
     var cy = (this.levelY() + this.bot) / 2;
     for (i = this.bubbles.length - 1; i >= 0; i--) {
@@ -171,7 +188,7 @@
       var lim = this.wallHalf(b.y) - b.r - 0.01; b.x = PL.clamp(b.x, -lim, lim);
       if (b.y - b.r < this.surfAt(b.x)) { this.bubbles.splice(i, 1); if (this.popCb && Math.random() < 0.18) this.popCb(b); }
     }
-    if (this.bubbles.length > 60) this.bubbles.splice(0, this.bubbles.length - 60);
+    if (this.bubbles.length > 72) this.bubbles.splice(0, this.bubbles.length - 72);
     for (i = 0; i < this.sparkles.length; i++) {
       var sp = this.sparkles[i], dxs = sp.x, dys = sp.y - cy, a2 = (this.omega + 0.3) * dt / (1 + (dxs * dxs + dys * dys) / 0.06);
       sp.x = dxs * Math.cos(a2) - dys * Math.sin(a2); sp.y = cy + dxs * Math.sin(a2) + dys * Math.cos(a2);
@@ -207,7 +224,6 @@
         y = PL.clamp(y, this.surfAt(x) + 0.006, this.bot - 0.006);
         p[i] = x; p[i + 1] = y;
       }
-      // keep the outline smooth: split long edges, merge tiny ones
       var out = [], maxSeg = 0.02, cap = 1400;
       for (i = 0; i < n; i += 2) {
         var x0 = p[i], y0 = p[i + 1], j = (i + 2) % n, x1 = p[j], y1 = p[j + 1];
@@ -222,7 +238,6 @@
     }
   };
 
-  // Colours in the order they leave the spout (top of the beaker first).
   B.pourBands = function () {
     var self = this, base = this.base || '#ffffff', list = [];
     var byId = {}; this.layers.forEach(function (l) { byId[l.id] = byId[l.id] || []; byId[l.id].push(l); });
@@ -250,8 +265,7 @@
     var yl = this.levelY(), wl = this.wallHalf(yl) - 0.004, N = this.N;
     ctx.beginPath();
     for (i = 0; i < N; i++) { var x = this.colX(i, wl), y = this.surfY(x) + this.h[i]; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
-    var started = false;
-    for (i = 0; i < this.poly.length; i++) { var p = this.poly[i]; if (p[1] > this.surfY(p[0]) + 0.004) { ctx.lineTo(p[0], p[1]); started = true; } }
+    for (i = 0; i < this.poly.length; i++) { var p = this.poly[i]; if (p[1] > this.surfY(p[0]) + 0.004) ctx.lineTo(p[0], p[1]); }
     ctx.closePath();
     return true;
   };
@@ -269,15 +283,97 @@
     ctx.quadraticCurveTo(w + 0.005, top - 0.025, w + 0.045, top - 0.04);
   };
 
-  // cx, cy: screen centre; H: beaker height in px.
+  // Draw Bunsen burner flame right under the beaker when flame or superheat is active.
+  function drawBurner(ctx, cx, cy, H, t, isSuper) {
+    ctx.save();
+    ctx.translate(cx, cy + H * 0.485);
+    ctx.scale(H, H);
+    // warm/electric ambient glow under the beaker
+    var g = ctx.createRadialGradient(0, -0.02, 0.02, 0, -0.02, isSuper ? 0.38 : 0.28);
+    g.addColorStop(0, isSuper ? 'rgba(92,208,255,0.45)' : 'rgba(255,146,56,0.38)');
+    g.addColorStop(1, 'rgba(255,146,56,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -0.02, isSuper ? 0.38 : 0.28, 0, TAU); ctx.fill();
+    // 3 flickering charcoal-outlined flame tongues
+    var tongues = isSuper ? [[-0.14, 0.09, 0.06], [0, 0.14, 0.085], [0.14, 0.09, 0.06]] : [[-0.11, 0.07, 0.05], [0, 0.11, 0.072], [0.11, 0.07, 0.05]];
+    for (var i = 0; i < tongues.length; i++) {
+      var tx = tongues[i][0], th = tongues[i][1] * (0.9 + 0.14 * Math.sin(t * (isSuper ? 18 : 11) + i * 2.1)), tw = tongues[i][2];
+      var sw = Math.sin(t * 14 + i * 1.7) * 0.012;
+      ctx.beginPath();
+      ctx.moveTo(tx - tw, 0.03);
+      ctx.quadraticCurveTo(tx - tw * 0.7, -th * 0.55, tx + sw, -th);
+      ctx.quadraticCurveTo(tx + tw * 0.7, -th * 0.55, tx + tw, 0.03);
+      ctx.closePath();
+      ctx.fillStyle = isSuper ? '#45b8ff' : '#ff7b3b'; ctx.fill();
+      ctx.lineWidth = 0.016; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.stroke();
+      // inner hot core
+      ctx.beginPath();
+      ctx.moveTo(tx - tw * 0.45, 0.025);
+      ctx.quadraticCurveTo(tx, -th * 0.52, tx + tw * 0.45, 0.025);
+      ctx.closePath();
+      ctx.fillStyle = isSuper ? '#fff7c2' : '#ffe066'; ctx.fill();
+    }
+    // sleek metal burner base bar
+    roundRect(ctx, -0.22, 0.02, 0.44, 0.038, 0.018);
+    ctx.fillStyle = '#474e59'; ctx.fill();
+    ctx.lineWidth = 0.016; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.restore();
+  }
+
+  // Draw pulsing gravity compression arcs around the beaker when Gravity Press = crush.
+  function drawGravityPress(ctx, cx, cy, H, t) {
+    ctx.save();
+    ctx.translate(cx, cy + H * 0.02);
+    ctx.scale(H, H);
+    for (var ring = 0; ring < 2; ring++) {
+      var phase = (t * 0.85 + ring * 0.5) % 1;
+      var rx = PL.lerp(0.56, 0.37, phase), al = Math.sin(phase * Math.PI) * 0.72;
+      ctx.strokeStyle = PL.rgba('#6b63ff', al);
+      ctx.lineWidth = 0.018 * (1.2 - phase * 0.4);
+      ctx.lineCap = 'round';
+      ctx.setLineDash([0.055, 0.045]);
+      // Left & right inward squeeze brackets
+      ctx.beginPath(); ctx.arc(0, 0, rx, Math.PI * 0.72, Math.PI * 1.28); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, rx, -Math.PI * 0.28, Math.PI * 0.28); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // Draw crisp frosted ice crystals on the beaker rim & corners when temp = cryo.
+  function drawCryoFrost(ctx, w, top, bot, t) {
+    var crystals = [
+      [-w + 0.04, top - 0.02, 0.06, -0.25], [w - 0.03, top - 0.025, 0.055, 0.2],
+      [0.05, top - 0.01, 0.042, 0.05], [-w - 0.015, bot - 0.14, 0.048, -1.1], [w + 0.015, bot - 0.18, 0.045, 1.0]
+    ];
+    for (var i = 0; i < crystals.length; i++) {
+      var c = crystals[i], s = c[2] * (0.95 + 0.05 * Math.sin(t * 2 + i));
+      ctx.save(); ctx.translate(c[0], c[1]); ctx.rotate(c[3]);
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.45, 0); ctx.lineTo(-s * 0.18, -s * 0.75); ctx.lineTo(0, -s * 0.4);
+      ctx.lineTo(s * 0.2, -s * 0.95); ctx.lineTo(s * 0.48, 0); ctx.closePath();
+      ctx.fillStyle = '#d9f4ff'; ctx.fill();
+      ctx.lineWidth = 0.014; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   B.draw = function (ctx, cx, cy, H, t, o) {
     o = o || {};
+    var env = o.env || {};
+    var temp = env.temp || 'ambient', press = env.pressure || 'normal', contained = !!o.contained;
+    var upright = !this.pourMode && Math.abs(this.theta) < 0.28;
+
+    // Gravity Press compression arcs behind/around beaker
+    if (upright && press === 'crush') drawGravityPress(ctx, cx, cy, H, t);
+    // Bunsen burner under beaker
+    if (upright && (temp === 'flame' || temp === 'superheat')) drawBurner(ctx, cx, cy, H, t, temp === 'superheat');
+
     var w = this.wi / 2, lw = 0.027;
     ctx.save();
     ctx.translate(cx, cy); ctx.rotate(this.theta); ctx.scale(H * (o.sx || 1), H * (o.sy || 1));
-    // glass body
+    // glass body (subtle cryo frost tint when chilled)
     ctx.save(); this.outlinePath(ctx); ctx.lineTo(this.spout[0], this.spout[1]); ctx.closePath();
-    ctx.fillStyle = 'rgba(226,238,248,0.55)'; ctx.fill(); ctx.restore();
+    ctx.fillStyle = temp === 'cryo' ? 'rgba(195,232,255,0.68)' : 'rgba(226,238,248,0.55)'; ctx.fill(); ctx.restore();
     // rim back
     ctx.beginPath(); ctx.ellipse((this.spout[0] + w + 0.045) / 2, this.top - 0.045, (w + 0.045 - this.spout[0]) / 2, 0.032, 0, Math.PI, TAU);
     ctx.lineWidth = lw * 0.6; ctx.strokeStyle = PL.rgba(INK, 0.45); ctx.stroke();
@@ -297,7 +393,6 @@
           ctx.fillStyle = PL.rgbToHex(PL.mix(ly.rgb, base, ly.mix));
           ctx.fill();
         }
-        // swirl streaks
         var aw = Math.abs(this.omega);
         if (aw > 0.6) {
           var cyv = (this.levelY() + this.bot) / 2, al = Math.min(0.45, aw / 18);
@@ -308,18 +403,26 @@
             ctx.stroke();
           }
         }
-        // sparkles
+        // Zero-Point Containment Field shimmering hexagon inside beaker!
+        if (contained) {
+          var zcy = (this.levelY() + this.bot) / 2, zr = 0.17 + 0.015 * Math.sin(t * 5);
+          ctx.save(); ctx.translate(0, zcy); ctx.rotate(t * 0.8);
+          ctx.beginPath();
+          for (var hx = 0; hx < 6; hx++) { var ha = hx * TAU / 6; ctx[hx ? 'lineTo' : 'moveTo'](Math.cos(ha) * zr, Math.sin(ha) * zr); }
+          ctx.closePath();
+          ctx.strokeStyle = 'rgba(110,247,255,0.88)'; ctx.lineWidth = 0.016; ctx.stroke();
+          ctx.fillStyle = 'rgba(217,184,255,0.22)'; ctx.fill();
+          ctx.restore();
+        }
         for (i = 0; i < this.sparkles.length; i++) {
           var sp = this.sparkles[i], tw = 0.5 + 0.5 * Math.sin(t * 3 * sp.s + sp.p), sz = 0.012 * (0.5 + tw);
           ctx.fillStyle = tw > 0.6 ? '#ffffff' : '#fff1b0';
           ctx.beginPath(); ctx.moveTo(sp.x, sp.y - sz); ctx.quadraticCurveTo(sp.x, sp.y, sp.x + sz, sp.y); ctx.quadraticCurveTo(sp.x, sp.y, sp.x, sp.y + sz); ctx.quadraticCurveTo(sp.x, sp.y, sp.x - sz, sp.y); ctx.quadraticCurveTo(sp.x, sp.y, sp.x, sp.y - sz); ctx.fill();
         }
-        // bubbles
         ctx.lineWidth = 0.0065; ctx.strokeStyle = INK;
         for (i = 0; i < this.bubbles.length; i++) { var b = this.bubbles[i]; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill(); ctx.globalAlpha = 0.8; ctx.stroke(); ctx.globalAlpha = 1; }
       }
       ctx.restore();
-      // surface line
       if (!this.pourMode && Math.abs(this.theta) <= 0.35) {
         var yl = this.levelY(), wl = this.wallHalf(yl) - 0.004;
         ctx.beginPath();
@@ -338,9 +441,10 @@
     ctx.lineWidth = lw; ctx.strokeStyle = INK; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
     ctx.beginPath(); ctx.ellipse((this.spout[0] + w + 0.045) / 2, this.top - 0.045, (w + 0.045 - this.spout[0]) / 2, 0.032, 0, 0, Math.PI);
     ctx.lineWidth = lw * 0.85; ctx.stroke();
+    if (temp === 'cryo') drawCryoFrost(ctx, w, this.top, this.bot, t);
     ctx.restore();
 
-    // splash droplets (not clipped)
+    // splash droplets
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(this.theta); ctx.scale(H, H);
     for (i = 0; i < this.drops.length; i++) { var d = this.drops[i]; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, TAU); ctx.fillStyle = d.c; ctx.fill(); ctx.lineWidth = 0.006; ctx.strokeStyle = INK; ctx.stroke(); }
     ctx.restore();

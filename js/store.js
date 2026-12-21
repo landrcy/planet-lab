@@ -9,7 +9,7 @@
   var LOCAL_KEY = 'planetlab:shelf:v1', MAX = 500;
 
   function str(v, n) { return typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, n) : ''; }
-  var BADGES = { world_first: 1, secret: 1, unique: 1 };
+  var BADGES = { world_first: 1, mythic: 1, secret: 1, unique: 1 };
   function cleanItem(it) {
     if (!it || typeof it !== 'object') return null;
     var id = str(it.id, 40), ts = +it.ts, n = +it.n, spec = PL.cleanSpec(it.spec);
