@@ -338,6 +338,7 @@
       case 'antimatter_heart': e = 1.85; break;
       case 'hypernova_crown': e = 2.65; break;
       case 'omega_architect': e = 2.1; break;
+      default: if (PL.V6_EXTENT && PL.V6_EXTENT[spec.type]) e = PL.V6_EXTENT[spec.type]; break;
     }
     return e;
   }
@@ -1228,6 +1229,8 @@
       ctx.beginPath(); ctx.arc(0, 0, r * 0.8, Math.PI * 1.08, Math.PI * 1.42); ctx.stroke(); ctx.restore();
       highlight(ctx, r, 0.5);
       outline(ctx, r, lw);
+    } else if (PL.V6_DRAW && PL.V6_DRAW[type]) {
+      PL.V6_DRAW[type](ctx, body, r, t, rot, lw, ringScale, haloK, P);
     }
 
     // --- FRONT LAYERS ---

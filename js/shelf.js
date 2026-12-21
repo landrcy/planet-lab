@@ -26,6 +26,7 @@
       case 'hot_jupiter': e = Math.max(e, 1.85); break;
       case 'cryo_moon': case 'aurora_world': case 'crystal_citadel': case 'bose_nova': e = Math.max(e, 1.48); break;
       case 'lava_world': case 'radioactive_world': e = Math.max(e, 1.18); break;
+      default: if (PL.V6_EXTENT && PL.V6_EXTENT[spec.type]) e = Math.min(2.35, PL.V6_EXTENT[spec.type]); break;
     }
     return e;
   }

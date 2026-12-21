@@ -178,7 +178,7 @@
   // =========================================================================
   // 2. RARE SECRET & MYTHIC UNLOCK ANIMATIONS (24 total!)
   // =========================================================================
-  var MYTHIC_ANIMS = { ouroboros: 1, chrono: 1, abyss: 1, singularity: 1, web: 1, eden: 1, bose: 1, grb: 1, multiverse: 1, bigbang: 1 };
+  var MYTHIC_ANIMS = { ouroboros: 1, chrono: 1, abyss: 1, singularity: 1, web: 1, eden: 1, bose: 1, grb: 1, multiverse: 1, bigbang: 1, tardis: 1 };
 
   function RareFX() { this.active = null; }
   RareFX.prototype.start = function (kind, x, y, R, W, H, T, sfx, burst, ring) {
@@ -201,7 +201,22 @@
     function once(k, fn) { if (!A.flags[k]) { A.flags[k] = 1; fn(); } }
     var k = A.kind;
 
-    if (k === 'dyson' || k === 'ringworld') {
+    if (k === 'deathstar' || k === 'borg') {
+      if (m > 0.1) once('ds1', function () { A.sfx.play('clink', { vol: 0.65, rate: 0.85 }); A.ring(A.x, A.y, A.R * 1.0, A.R * 2.2, 0.6, 6); });
+      if (m > 0.65) once('ds2', function () {
+        A.sfx.play('boom', { vol: 0.82, rate: 1.05 }); A.sfx.play('chime', { vol: 0.55, rate: 1.2, delay: 0.14 });
+        out.shake = 0.85; out.flash = 0.7;
+        A.ring(A.x, A.y, A.R * 0.8, Math.max(A.W, A.H) * 0.55, 0.95, 9);
+        A.burst(A.x, A.y, ['#6bff5e', '#b8ff9e', '#ffffff', '#6ef7ff'], 52, { speed: 840, size: 8, life: 1.5, star: true, g: 90 });
+      });
+    } else if (k === 'tardis') {
+      if (m > 0.08) once('td1', function () { A.sfx.play('whoosh', { vol: 0.65, rate: 0.72 }); });
+      if (m > 0.68) once('td2', function () { A.sfx.play('whoosh', { vol: 0.65, rate: 0.96 }); A.sfx.play('chime', { vol: 0.52, rate: 1.05, delay: 0.1 }); A.ring(A.x, A.y, A.R * 0.9, A.R * 3.0, 0.9, 8); });
+      if (m > 1.32) once('td3', function () {
+        A.sfx.play('chime', { vol: 0.62, rate: 1.32 }); out.flash = 0.72;
+        A.burst(A.x, A.y, ['#3585e8', '#6ef7ff', '#ffffff', '#ffd85c'], 62, { speed: 780, size: 9, life: 1.7, star: true, g: 70 });
+      });
+    } else if (k === 'dyson' || k === 'ringworld') {
       if (m > 0.3) once('r1', function () { A.sfx.play('clink', { vol: 0.65, rate: 0.85 }); A.ring(A.x, A.y, A.R * 1.1, A.R * 2.1, 0.55, 6); A.burst(A.x, A.y, ['#ffd55c', '#6ef2e8', '#ffffff'], 18, { speed: 520, size: 7, life: 0.9, star: true, g: 240 }); });
       if (m > 0.72) once('r2', function () { A.sfx.play('clink', { vol: 0.7, rate: 1.05 }); A.ring(A.x, A.y, A.R * 1.15, A.R * 2.4, 0.6, 6); A.burst(A.x, A.y, ['#d6a650', '#67c275', '#fff2b0'], 20, { speed: 580, size: 7, life: 1.0, star: true, g: 200 }); });
       if (m > 1.14) once('r3', function () { A.sfx.play('clink', { vol: 0.75, rate: 1.28 }); A.sfx.play('chime', { vol: 0.55, delay: 0.08 }); out.flash = 0.45; A.ring(A.x, A.y, A.R * 1.2, A.R * 2.9, 0.85, 8); A.burst(A.x, A.y, ['#ffd55c', '#6ef2e8', '#ffffff', '#67c275'], 34, { speed: 700, size: 8, life: 1.3, star: true, g: 160 }); });
@@ -273,15 +288,48 @@
     ctx.save();
 
     // Dark velvet cosmos curtain for deep-space & mythic spectacles
-    if (k === 'quasar' || k === 'cosmos' || k === 'pillars' || k === 'ouroboros' || k === 'abyss' || k === 'web' || k === 'multiverse' || k === 'grb' || k === 'singularity' || k === 'bigbang') {
+    if (k === 'quasar' || k === 'cosmos' || k === 'pillars' || k === 'ouroboros' || k === 'abyss' || k === 'web' || k === 'multiverse' || k === 'grb' || k === 'singularity' || k === 'bigbang' || k === 'deathstar' || k === 'borg' || k === 'tardis') {
       var bgA = E.out(seg(m, 0, 0.35)) * (1 - seg(m, A.dur - 0.65, A.dur + 0.15)) * (A.mythic ? 0.88 : 0.82);
       if (bgA > 0.01) {
-        ctx.fillStyle = k === 'singularity' ? 'rgba(22,8,34,' + bgA.toFixed(3) + ')' : 'rgba(13,16,38,' + bgA.toFixed(3) + ')';
+        ctx.fillStyle = k === 'singularity' ? 'rgba(22,8,34,' + bgA.toFixed(3) + ')'
+          : (k === 'deathstar' || k === 'borg') ? 'rgba(10,24,18,' + bgA.toFixed(3) + ')'
+          : k === 'tardis' ? 'rgba(10,22,52,' + bgA.toFixed(3) + ')'
+          : 'rgba(13,16,38,' + bgA.toFixed(3) + ')';
         ctx.fillRect(0, 0, W, H);
       }
     }
 
-    if (k === 'quasar' || k === 'grb') {
+    if (k === 'deathstar' || k === 'borg') {
+      var ga = E.out(seg(m, 0.1, 0.4)) * fadeOut;
+      if (ga > 0.01) {
+        ctx.save(); ctx.globalAlpha = ga;
+        if (k === 'deathstar' && m > 0.6) {
+          var lp = E.out(seg(m, 0.6, 0.95));
+          ctx.strokeStyle = 'rgba(107,255,94,0.85)'; ctx.lineWidth = A.R * 0.32 * (1 - lp * 0.3); ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(A.x + W * lp, A.y - H * 0.45 * lp); ctx.stroke();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = A.R * 0.1; ctx.stroke();
+        } else {
+          // Isometric emerald Borg scan rings
+          for (var bi = 0; bi < 4; bi++) {
+            var bp = ((m * 0.65 + bi * 0.25) % 1), br = lerp(A.R * 0.7, A.R * 3.1, bp);
+            ctx.strokeStyle = 'rgba(94,255,104,' + (0.65 * (1 - bp)).toFixed(3) + ')'; ctx.lineWidth = 3;
+            ctx.strokeRect(A.x - br, A.y - br, br * 2, br * 2);
+          }
+        }
+        ctx.restore();
+      }
+    } else if (k === 'tardis') {
+      var ta = E.out(seg(m, 0.05, 0.35)) * fadeOut;
+      if (ta > 0.01) {
+        ctx.save(); ctx.translate(A.x, A.y); ctx.rotate(T * 1.4); ctx.globalAlpha = ta * 0.85;
+        for (var ti = 0; ti < 6; ti++) {
+          ctx.rotate(TAU / 6);
+          ctx.beginPath(); ctx.arc(0, 0, A.R * (1.2 + ti * 0.36), 0, Math.PI * 1.25);
+          ctx.lineWidth = 10 - ti; ctx.strokeStyle = ti % 2 ? '#6ef7ff' : '#3585e8'; ctx.lineCap = 'round'; ctx.stroke();
+        }
+        ctx.restore();
+      }
+    } else if (k === 'quasar' || k === 'grb') {
       if (m < 0.75) {
         var ip = seg(m, 0.05, 0.72);
         ctx.strokeStyle = 'rgba(255,242,184,' + (0.75 * (1 - ip)).toFixed(3) + ')'; ctx.lineWidth = 3; ctx.lineCap = 'round';

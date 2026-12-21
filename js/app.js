@@ -20,12 +20,23 @@
   // ---------------------------------------------------------------- layout
   const L = {};
   function layout() {
-    L.title = { x: W / 2, y: H * 0.655, h: Math.max(150, Math.min(H * 0.3, 270, W * 0.26)), th: 0 };
-    const bh = Math.max(205, Math.min(400, (H - 358) / 0.95, W * 0.34));
-    L.bench = { x: W / 2, y: 84 + (H - 350) / 2, h: bh, th: 0 };
+    const mob = W <= 820;
+    L.title = {
+      x: W / 2,
+      y: mob ? H * 0.56 : H * 0.655,
+      h: mob ? Math.max(135, Math.min(H * 0.28, W * 0.44, 210)) : Math.max(150, Math.min(H * 0.3, 270, W * 0.26)),
+      th: 0
+    };
+    const topSafe = mob ? 114 : 84;
+    const botSafe = mob ? 206 : 266;
+    const availH = Math.max(180, H - topSafe - botSafe);
+    const bh = mob
+      ? Math.max(155, Math.min(275, availH * 0.86, W * 0.54))
+      : Math.max(205, Math.min(400, (H - 358) / 0.95, W * 0.34));
+    L.bench = { x: W / 2, y: topSafe + availH / 2, h: bh, th: 0 };
     L.away = { x: W * 0.5, y: H + bh * 0.95, h: bh * 0.85, th: 0.25 };
-    L.R0 = Math.max(80, Math.min(H * 0.17, W * 0.12, 165));
-    L.pourH = Math.min(bh * 0.82, H * 0.32);
+    L.R0 = mob ? Math.max(58, Math.min(H * 0.125, W * 0.19, 96)) : Math.max(80, Math.min(H * 0.17, W * 0.12, 165));
+    L.pourH = Math.min(bh * 0.82, H * 0.3);
   }
   function resize() {
     DPR = Math.min(2, window.devicePixelRatio || 1);
@@ -716,11 +727,12 @@
     const spec = PL.makeSpec(list, beaker.swirl, beaker.mixAmount(), bands, null, env);
     if (spec.type === 'annihilation') { boom(); return; }
     const noRing = { black_hole: 1, quasar: 1, white_hole: 1, dyson_sphere: 1, ringworld: 1, comet: 1, supernova: 1, kilonova: 1, binary_stars: 1, shattered_planet: 1, ouroboros_singularity: 1, time_crystal_star: 1, antimatter_heart: 1, hypernova_crown: 1, omega_architect: 1 };
-    if (adm.forceRings && !spec.rings && !noRing[spec.type]) {
+    const v6NoRing = PL.V6_BY && PL.V6_BY[spec.type] && PL.V6_BY[spec.type].noRing;
+    if (adm.forceRings && !spec.rings && !noRing[spec.type] && !v6NoRing) {
       spec.rings = { inner: 1.34, outer: 1.98, cols: ['#e9dcc5', '#cdb89a', '#f3eadb'] };
     }
     const R = L.R0 * (0.6 + 0.45 * spec.size), h = L.pourH;
-    const S = { x: W * 0.44, y: H * 0.58 }, SP = { x: S.x + R * 0.08, y: S.y - R - Math.max(70, R * 0.55) };
+    const S = { x: W <= 820 ? W * 0.48 : W * 0.44, y: W <= 820 ? H * 0.5 : H * 0.58 }, SP = { x: S.x + R * 0.08, y: S.y - R - Math.max(58, R * 0.55) };
     const top = Math.min(minY(posForSpout(SP, h, -1.45)), minY(posForSpout(SP, h, -1.85)));
     if (top < 24) { S.y += 24 - top; SP.y += 24 - top; }
     const tDef = PL.TYPE[spec.type] || {};
@@ -770,7 +782,8 @@
       const k = E.inOut(seg(m, 4.45, 5.4));
       setPose(lerpPose(P.endPose, L.away, k));
       const km = E.inOut(seg(m, 4.6, 5.6));
-      P.pos.x = lerp(P.S.x, W / 2, km); P.pos.y = lerp(P.S.y, Math.min(H * 0.42, H - 340), km);
+      const targetY = W <= 820 ? Math.max(195, Math.min(H * 0.38, H - 300)) : Math.min(H * 0.42, H - 340);
+      P.pos.x = lerp(P.S.x, W / 2, km); P.pos.y = lerp(P.S.y, targetY, km);
       P.ringScale = E.elastic(seg(m, 4.7, 6.3));
       P.halo = E.out(seg(m, 4.5, 5.5));
       if (m > 4.7) once('whoosh', () => { if (P.spec.rings || P.isSecret || P.spec.type === 'black_hole' || P.spec.type === 'comet' || PL.isStarlike(P.spec.type)) sfx.play('whoosh', { vol: 0.35 }); });
@@ -954,18 +967,29 @@
       bookRankEl.hidden = bookMode !== 'mine';
       bookRankEl.textContent = PL.rankFor ? PL.rankFor(found.size) : '';
     }
-    stdSec.hidden = bookTier !== 'all' && bookTier !== 'standard';
-    secSec.hidden = bookTier !== 'all' && bookTier !== 'secret';
-    mythSec.hidden = bookTier !== 'all' && bookTier !== 'mythic';
+    stdSec.hidden = bookTier !== 'all' && bookTier !== 'standard' && bookTier !== 'easter';
+    secSec.hidden = bookTier !== 'all' && bookTier !== 'secret' && bookTier !== 'easter';
+    mythSec.hidden = bookTier !== 'all' && bookTier !== 'mythic' && bookTier !== 'easter';
   }
 
+  let bookVisible = new Set();
+  const bookIo = ('IntersectionObserver' in window) ? new IntersectionObserver((es) => {
+    es.forEach((e) => {
+      const v = e.target._bview; if (!v) return;
+      if (e.isIntersecting) bookVisible.add(v); else bookVisible.delete(v);
+    });
+  }, { root: bookEl.querySelector('.sheet'), rootMargin: '160px' }) : null;
+
   function renderBookContents(loadingGlobal) {
+    bookViews.forEach((v) => { if (bookIo && v.el) bookIo.unobserve(v.el); });
+    bookVisible.clear();
     bookGrid.innerHTML = ''; secretGrid.innerHTML = ''; mythicGrid.innerHTML = ''; bookViews = [];
     const isGlobal = bookMode === 'global';
     const g = isGlobal ? computeGlobalIndex(cachedItems, cachedCounts) : null;
-    const normals = PL.TYPES.filter((t) => !t.secret && !t.mythic);
-    const secrets = PL.TYPES.filter((t) => t.secret);
-    const mythics = PL.TYPES.filter((t) => t.mythic);
+    const onlyEaster = bookTier === 'easter';
+    const normals = PL.TYPES.filter((t) => !t.secret && !t.mythic && (!onlyEaster || t.easter));
+    const secrets = PL.TYPES.filter((t) => t.secret && (!onlyEaster || t.easter));
+    const mythics = PL.TYPES.filter((t) => t.mythic && (!onlyEaster || t.easter));
 
     const hasType = (t) => isGlobal ? ((g.counts[t.id] || 0) > 0) : found.has(t.id);
     const totalFound = isGlobal ? g.foundTypes : found.size;
@@ -1005,8 +1029,8 @@
         const has = hasType(t);
         const cnt = isGlobal ? (g.counts[t.id] || 0) : 0;
         const e = document.createElement('div');
-        e.className = 'entry' + (has ? '' : ' locked') + (t.mythic ? ' mythic' : t.secret ? ' secret' : '') + (isGlobal && has && g.sampleBy[t.id] ? ' is-clickable' : '');
-        e.style.animationDelay = Math.min(0.45, i * 0.015) + 's';
+        e.className = 'entry' + (has ? '' : ' locked') + (t.mythic ? ' mythic' : t.secret ? ' secret' : '') + (t.easter && has ? ' easter' : '') + (isGlobal && has && g.sampleBy[t.id] ? ' is-clickable' : '');
+        e.style.animationDelay = Math.min(0.4, i * 0.01) + 's';
 
         if (isGlobal) {
           const pill = document.createElement('span');
@@ -1041,7 +1065,8 @@
         }
 
         target.appendChild(e);
-        const v = { t: t, has: has, c: c, x: c.getContext('2d'), dpr: dpr };
+        const v = { el: e, t: t, has: has, c: c, x: c.getContext('2d'), dpr: dpr };
+        e._bview = v;
         if (has && t.id !== 'annihilation') {
           v.spec = (isGlobal && g.sampleBy[t.id] && g.sampleBy[t.id].spec) ? g.sampleBy[t.id].spec : PL.presetSpec(t.id);
           v.body = new PL.Body(v.spec);
@@ -1049,6 +1074,7 @@
           v.r = Math.min(40 * (0.75 + v.spec.size * 0.25), 54 / ext);
         }
         bookViews.push(v);
+        if (bookIo) bookIo.observe(e); else bookVisible.add(v);
         drawEntry(v, 0);
       });
     }
@@ -1060,10 +1086,10 @@
     const loop = (now) => {
       if (bookEl.hidden) return;
       bookRaf = requestAnimationFrame(loop);
-      const dl = performance.now() + 18;
-      bookViews.forEach((v) => { if (v.body && !v.body.ready() && performance.now() < dl) v.body.work(dl); });
+      const dl = performance.now() + 14;
+      bookVisible.forEach((v) => { if (v.body && !v.body.ready() && performance.now() < dl) v.body.work(dl); });
       if (now - last < 33) return; last = now;
-      bookViews.forEach((v) => { if (v.body) drawEntry(v, now / 1000); });
+      bookVisible.forEach((v) => { if (v.body) drawEntry(v, now / 1000); });
     };
     cancelAnimationFrame(bookRaf); bookRaf = requestAnimationFrame(loop);
   }
@@ -1155,11 +1181,364 @@
   $('startBtn').addEventListener('click', () => { tap(); startIntro(); });
   $('pourBtn').addEventListener('click', () => { tap(); startPour(); });
   $('emptyBtn').addEventListener('click', () => { tap(); emptyBeaker(); });
-  logo.addEventListener('click', () => { logo.classList.remove('jig'); void logo.offsetWidth; logo.classList.add('jig'); sfx.play('pop', { vol: 0.4, rate: 0.9 }); });
+  // ---------------------------------------------------------------- secret code vault (5 rapid taps on "planet lab" logo or title — passcode 4242!)
+  const VAULT_KEY = 'planetlab:vault';
+  const VAULT_CODES = ['4242', 'cosmos', '160'];
+  const vaultQuickBtn = $('vaultQuickBtn'), vaultGateEl = $('vaultGate'), vaultEl = $('vault'), vaultGridEl = $('vaultGrid');
+  const vaultInspectEl = $('vaultInspect'), gateDotsEl = $('gateDots'), gateErrEl = $('gateErr');
+  let vaultUnlocked = false;
+  try { vaultUnlocked = localStorage.getItem(VAULT_KEY) === '1'; } catch (e) {}
+  function syncVaultDot() { if (vaultQuickBtn) vaultQuickBtn.hidden = !vaultUnlocked; }
+  syncVaultDot();
 
-  // ---------------------------------------------------------------- admin panel (press 1 — or L — to toggle & spawn any of the 60 bodies!)
+  let secretTaps = [];
+  function registerSecretTap() {
+    const nowMs = Date.now();
+    secretTaps = secretTaps.filter((ts) => nowMs - ts < 4000);
+    secretTaps.push(nowMs);
+    if (secretTaps.length >= 5) {
+      secretTaps = [];
+      openVaultTrigger();
+    }
+  }
+  logo.addEventListener('click', () => {
+    logo.classList.remove('jig'); void logo.offsetWidth; logo.classList.add('jig');
+    sfx.play('pop', { vol: 0.4, rate: 0.9 + Math.min(4, secretTaps.length) * 0.08 });
+    registerSecretTap();
+  });
+  titleWord.addEventListener('click', () => {
+    if (mode !== 'title') return;
+    registerSecretTap();
+  });
+  if (vaultQuickBtn) {
+    vaultQuickBtn.addEventListener('click', () => { tap(); openVault(); });
+  }
+
+  let gateCode = '';
+  function syncGateDots() {
+    if (!gateDotsEl) return;
+    [...gateDotsEl.children].forEach((dot, i) => dot.classList.toggle('on', i < gateCode.length));
+  }
+  function openVaultGate() {
+    gateCode = '';
+    if (gateErrEl) gateErrEl.textContent = '';
+    syncGateDots();
+    vaultGateEl.hidden = false;
+    sfx.play('pop', { vol: 0.35, rate: 1.2 });
+  }
+  function closeVaultGate() { vaultGateEl.hidden = true; gateCode = ''; }
+  function unlockVault(silent) {
+    vaultUnlocked = true;
+    try { localStorage.setItem(VAULT_KEY, '1'); } catch (e) {}
+    syncVaultDot();
+    closeVaultGate();
+    if (!silent) {
+      sfx.play('chime', { vol: 0.55, rate: 1.05 });
+      sfx.play('chime', { vol: 0.55, rate: 1.32, delay: 0.14 });
+    }
+    openVault();
+  }
+  function submitGateCode() {
+    const cleanCode = gateCode.trim().toLowerCase();
+    if (VAULT_CODES.indexOf(cleanCode) >= 0) {
+      unlockVault(false);
+    } else {
+      sfx.play('knock', { vol: 0.45, rate: 0.72 });
+      if (gateErrEl) gateErrEl.textContent = 'wrong code \u2014 try again';
+      if (gateDotsEl) { gateDotsEl.classList.remove('shake'); void gateDotsEl.offsetWidth; gateDotsEl.classList.add('shake'); }
+      gateCode = '';
+      syncGateDots();
+    }
+  }
+  function handleGateKey(k) {
+    if (gateErrEl) gateErrEl.textContent = '';
+    if (k === 'back') {
+      gateCode = gateCode.slice(0, -1); tap(); syncGateDots(); return;
+    }
+    if (k === 'ok') { submitGateCode(); return; }
+    if (gateCode.length >= 6) return;
+    gateCode += k;
+    sfx.play('pop', { vol: 0.3, rate: 1.0 + gateCode.length * 0.08 });
+    syncGateDots();
+    if (gateCode.length === 4 && /^\d{4}$/.test(gateCode)) {
+      setTimeout(() => { if (!vaultGateEl.hidden && gateCode.length === 4) submitGateCode(); }, 160);
+    }
+  }
+  $('gatePad').querySelectorAll('.gate-key').forEach((b) => {
+    b.addEventListener('click', () => handleGateKey(b.dataset.k));
+  });
+  $('gateClose').addEventListener('click', () => { tap(); closeVaultGate(); });
+  vaultGateEl.addEventListener('pointerdown', (e) => { if (e.target === vaultGateEl) closeVaultGate(); });
+
+  function openVaultTrigger() {
+    if (vaultUnlocked) openVault();
+    else openVaultGate();
+  }
+
+  // Cosmic Vault Gallery (ALL 160 unlocked with lazy IntersectionObserver rendering!)
+  let vaultFilter = 'all', vaultQuery = '', vaultViews = [], vaultVisible = new Set(), vaultRaf = 0, vaultFilteredList = [];
+  const vaultIo = ('IntersectionObserver' in window) ? new IntersectionObserver((es) => {
+    es.forEach((e) => {
+      const v = e.target._vview; if (!v) return;
+      if (e.isIntersecting) vaultVisible.add(v); else vaultVisible.delete(v);
+    });
+  }, { root: vaultEl.querySelector('.sheet'), rootMargin: '180px' }) : null;
+
+  function vaultList() {
+    const q = vaultQuery;
+    return PL.TYPES.filter((t) => {
+      if (vaultFilter === 'standard' && (t.secret || t.mythic)) return false;
+      if (vaultFilter === 'secret' && !t.secret) return false;
+      if (vaultFilter === 'mythic' && !t.mythic) return false;
+      if (vaultFilter === 'easter' && !t.easter) return false;
+      if (q) {
+        const hay = (t.name + ' ' + t.desc + ' ' + (t.origin || '') + ' ' + (t.hint || '')).toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderVault() {
+    vaultViews.forEach((v) => { if (vaultIo && v.el) vaultIo.unobserve(v.el); });
+    vaultVisible.clear();
+    vaultViews = [];
+    vaultGridEl.innerHTML = '';
+    const list = vaultList();
+    vaultFilteredList = list;
+    $('vaultCount').textContent = list.length + ' / ' + PL.TYPES.length + ' worlds';
+    if (!list.length) {
+      const emp = document.createElement('p'); emp.className = 'book-empty'; emp.textContent = 'no cosmic bodies match that search';
+      vaultGridEl.appendChild(emp);
+      return;
+    }
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    list.forEach((t, idx) => {
+      const e = document.createElement('div');
+      e.className = 'entry is-clickable' + (t.mythic ? ' mythic' : t.secret ? ' secret' : '') + (t.easter ? ' easter' : '');
+      e.style.animationDelay = Math.min(0.32, idx * 0.006) + 's';
+      const c = document.createElement('canvas'); c.width = 120 * dpr; c.height = 120 * dpr; e.appendChild(c);
+      const b = document.createElement('b');
+      b.textContent = t.mythic ? '\u2756 ' + t.name : t.secret ? '\u2726 ' + t.name : t.name;
+      e.appendChild(b);
+      const row = document.createElement('div'); row.className = 'entry-tag-row';
+      if (t.mythic) { const p = document.createElement('span'); p.className = 'v-pill is-mythic'; p.textContent = '\u2756 mythic'; row.appendChild(p); }
+      else if (t.secret) { const p = document.createElement('span'); p.className = 'v-pill is-secret'; p.textContent = '\u2726 secret'; row.appendChild(p); }
+      if (t.easter) { const p = document.createElement('span'); p.className = 'v-pill is-easter'; p.textContent = '\u2605 easter egg'; row.appendChild(p); }
+      if (row.children.length) e.appendChild(row);
+      const sm = document.createElement('small'); sm.textContent = t.desc; e.appendChild(sm);
+      e.addEventListener('click', () => { tap(); openVaultInspect(t.id); });
+      vaultGridEl.appendChild(e);
+
+      const v = { el: e, t: t, has: true, c: c, x: c.getContext('2d'), dpr: dpr };
+      e._vview = v;
+      if (t.id !== 'annihilation') {
+        v.spec = PL.presetSpec(t.id);
+        v.body = new PL.Body(v.spec);
+        const ext = PL.bodyExtent(v.spec);
+        v.r = Math.min(40 * (0.75 + v.spec.size * 0.25), 52 / ext);
+      }
+      vaultViews.push(v);
+      if (vaultIo) vaultIo.observe(e); else vaultVisible.add(v);
+      drawEntry(v, 0);
+    });
+
+    let last = 0;
+    const loop = (now) => {
+      if (vaultEl.hidden) return;
+      vaultRaf = requestAnimationFrame(loop);
+      if (!vaultInspectEl.hidden) return;
+      const dl = performance.now() + 14;
+      vaultVisible.forEach((v) => { if (v.body && !v.body.ready() && performance.now() < dl) v.body.work(dl); });
+      if (now - last < 33) return; last = now;
+      vaultVisible.forEach((v) => { if (v.body) drawEntry(v, now / 1000); });
+    };
+    cancelAnimationFrame(vaultRaf); vaultRaf = requestAnimationFrame(loop);
+  }
+
+  function openVault() {
+    if (!bookEl.hidden) closeBook();
+    vaultEl.hidden = false;
+    renderVault();
+  }
+  function closeVault() {
+    vaultEl.hidden = true;
+    cancelAnimationFrame(vaultRaf);
+    closeVaultInspect();
+  }
+  $('vaultClose').addEventListener('click', () => { tap(); closeVault(); });
+  $('vaultLock').addEventListener('click', () => {
+    tap();
+    vaultUnlocked = false;
+    try { localStorage.removeItem(VAULT_KEY); } catch (e) {}
+    syncVaultDot();
+    closeVault();
+    toast('cosmic vault locked & hidden');
+  });
+  vaultEl.addEventListener('pointerdown', (e) => { if (e.target === vaultEl) closeVault(); });
+  $('vaultFilterSeg').querySelectorAll('.seg-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      tap(); vaultFilter = b.dataset.vfilter;
+      $('vaultFilterSeg').querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('on', x === b));
+      renderVault();
+    });
+  });
+  $('vaultSearch').addEventListener('input', () => {
+    vaultQuery = ($('vaultSearch').value || '').trim().toLowerCase();
+    renderVault();
+  });
+
+  // Cosmic Vault Interactive Specimen Inspector (drag-to-spin, tap-to-bounce, full recipe, prev/next, load/spawn!)
+  const vi = { typeId: null, body: null, spec: null, raf: 0, spinOff: 0, spinVel: 0, sq: new PL.Spring(0, 260, 9), drag: false, lastX: 0, moved: 0 };
+  const viCanvas = $('viCanvas');
+  viCanvas.addEventListener('pointerdown', (e) => {
+    if (!vi.typeId) return;
+    vi.drag = true; vi.lastX = e.clientX; vi.moved = 0;
+    try { viCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  viCanvas.addEventListener('pointermove', (e) => {
+    if (!vi.drag) return;
+    const dx = e.clientX - vi.lastX; vi.lastX = e.clientX; vi.moved += Math.abs(dx);
+    vi.spinOff += dx * 0.004; vi.spinVel = clamp(dx * 0.14, -4, 4);
+  });
+  function endViDrag() {
+    if (!vi.drag) return;
+    vi.drag = false;
+    if (vi.moved < 8) { vi.sq.kick(3.4); sfx.play('pop', { vol: 0.35, rate: 1.15 }); }
+  }
+  viCanvas.addEventListener('pointerup', endViDrag);
+  viCanvas.addEventListener('pointercancel', endViDrag);
+
+  function openVaultInspect(typeId) {
+    const tDef = PL.TYPE[typeId]; if (!tDef) return;
+    vi.typeId = typeId;
+    vi.spinOff = 0; vi.spinVel = 0; vi.sq.x = 0; vi.sq.v = 0;
+    vi.spec = typeId === 'annihilation' ? null : PL.presetSpec(typeId);
+    vi.body = vi.spec ? new PL.Body(vi.spec, { hi: true }) : null;
+
+    // Badges
+    const badgesEl = $('viBadges'); badgesEl.innerHTML = '';
+    const tierChip = document.createElement('span');
+    tierChip.className = 'chip ' + (tDef.mythic ? 'chip-mythic' : tDef.secret ? 'chip-secret' : 'chip-plain');
+    tierChip.textContent = tDef.mythic ? '\u2756 mythic' : tDef.secret ? '\u2726 secret' : 'standard';
+    badgesEl.appendChild(tierChip);
+    if (tDef.easter) {
+      const ep = document.createElement('span'); ep.className = 'chip chip-easter'; ep.textContent = '\u2605 easter egg';
+      badgesEl.appendChild(ep);
+    }
+    if (tDef.origin) {
+      const op = document.createElement('span'); op.className = 'chip chip-env'; op.textContent = tDef.origin;
+      badgesEl.appendChild(op);
+    }
+
+    $('viName').textContent = tDef.name;
+    $('viDesc').textContent = tDef.desc;
+
+    // Telemetry
+    const stEl = $('viStats'); stEl.innerHTML = '';
+    if (vi.spec && PL.telemetry) {
+      const tel = PL.telemetry(vi.spec);
+      [['mass', tel.mass], ['temp', tel.temp], ['gravity', tel.grav]].forEach((pair) => {
+        const sp = document.createElement('span'); sp.className = 'stat-pill';
+        const sm = document.createElement('small'); sm.textContent = pair[0];
+        const bb = document.createElement('b'); bb.textContent = pair[1];
+        sp.appendChild(sm); sp.appendChild(bb); stEl.appendChild(sp);
+      });
+    }
+
+    // Exact Recipe chips!
+    const recEl = $('viRecipe'); recEl.innerHTML = '';
+    const preset = PL.PRESETS[typeId];
+    if (typeId === 'annihilation') {
+      const ch = document.createElement('span'); ch.className = 'chip chip-plain'; ch.textContent = 'any matter + uncontained antimatter';
+      recEl.appendChild(ch);
+    } else if (preset) {
+      const envP = PL.cleanEnv(preset[2]);
+      if (envP.temp !== 'ambient') {
+        const ec = document.createElement('span'); ec.className = 'chip chip-env'; ec.textContent = 'temp: ' + envP.temp;
+        recEl.appendChild(ec);
+      }
+      if (envP.pressure === 'crush') {
+        const pc = document.createElement('span'); pc.className = 'chip chip-env'; pc.textContent = 'gravity: crush';
+        recEl.appendChild(pc);
+      }
+      const swChip = document.createElement('span'); swChip.className = 'chip chip-env';
+      swChip.textContent = preset[1] <= 0.35 ? 'swirl: gentle' : preset[1] >= 1.1 ? 'swirl: high' : 'swirl: medium';
+      recEl.appendChild(swChip);
+      const cnt = PL.counts(preset[0]);
+      Object.keys(cnt).forEach((id) => {
+        const g = PL.ING_BY[id]; if (!g) return;
+        const ch = document.createElement('span'); ch.className = 'chip';
+        const dot = document.createElement('i'); dot.style.background = g.css;
+        ch.appendChild(dot); ch.appendChild(document.createTextNode(g.name + (cnt[id] > 1 ? ' \u00d7' + cnt[id] : '')));
+        recEl.appendChild(ch);
+      });
+    }
+
+    $('viLoad').disabled = typeId === 'annihilation';
+    vaultInspectEl.hidden = false;
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1), size = 360;
+    viCanvas.width = size * dpr; viCanvas.height = size * dpr;
+    const vctx = viCanvas.getContext('2d');
+    const ext = vi.spec ? PL.bodyExtent(vi.spec) : 1.2;
+    const rr = vi.spec ? Math.min(115 * (0.72 + vi.spec.size * 0.28), 160 / ext) : 95;
+    let last = performance.now();
+    cancelAnimationFrame(vi.raf);
+    function frame(now) {
+      if (vaultInspectEl.hidden) return;
+      vi.raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
+      vi.sq.step(dt);
+      if (!vi.drag) { vi.spinOff += vi.spinVel * dt; vi.spinVel *= Math.exp(-dt * 2.6); }
+      if (vi.body && !vi.body.ready()) vi.body.work(performance.now() + 10);
+      vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      vctx.clearRect(0, 0, size, size);
+      if (!vi.body) {
+        vctx.save(); vctx.translate(size / 2, size / 2);
+        vctx.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r2 = i % 2 ? 48 : 110; vctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); } vctx.closePath();
+        vctx.fillStyle = '#ff9ad8'; vctx.fill(); vctx.lineWidth = 5; vctx.lineJoin = 'round'; vctx.strokeStyle = INK; vctx.stroke();
+        vctx.beginPath(); vctx.arc(0, 0, 32, 0, TAU); vctx.fillStyle = '#fff'; vctx.fill(); vctx.stroke();
+        vctx.restore();
+        return;
+      }
+      PL.drawBody(vctx, vi.body, size / 2, size / 2, rr, {
+        t: now / 1000, rot: (now / 1000) * vi.spec.spin + vi.spinOff,
+        sx: 1 + vi.sq.x * 0.08, sy: 1 - vi.sq.x * 0.08, dpr: dpr, lw: 4.5, halo: 0.9, lazy: true
+      });
+    }
+    vi.raf = requestAnimationFrame(frame);
+  }
+  function closeVaultInspect() { vaultInspectEl.hidden = true; vi.typeId = null; cancelAnimationFrame(vi.raf); }
+  function stepVaultInspect(dir) {
+    const list = vaultFilteredList.length ? vaultFilteredList : PL.TYPES;
+    const idx = list.findIndex((t) => t.id === vi.typeId);
+    if (idx < 0) return;
+    const next = list[(idx + dir + list.length) % list.length];
+    tap(); openVaultInspect(next.id);
+  }
+  $('viPrev').addEventListener('click', () => stepVaultInspect(-1));
+  $('viNext').addEventListener('click', () => stepVaultInspect(1));
+  $('viClose').addEventListener('click', () => { tap(); closeVaultInspect(); });
+  vaultInspectEl.addEventListener('pointerdown', (e) => { if (e.target === vaultInspectEl) closeVaultInspect(); });
+  $('viLoad').addEventListener('click', () => {
+    const id = vi.typeId; if (!id || id === 'annihilation') return;
+    tap(); closeVault();
+    if (loadPresetIntoBeaker(id)) toast('loaded recipe for ' + PL.TYPE[id].name + '!');
+  });
+  $('viSpawn').addEventListener('click', () => {
+    const id = vi.typeId; if (!id) return;
+    tap(); closeVault();
+    if (id === 'annihilation') { ensureBenchNow(); beaker.add('hydrogen', -0.05); beaker.add('antimatter', 0.05); boom(); return; }
+    if (loadPresetIntoBeaker(id)) startPour();
+  });
+
+  // ---------------------------------------------------------------- admin panel (press 1 — or L — to toggle & spawn any of the 160 bodies!)
   const adminEl = $('admin'), admType = $('admType'), admSpawnGrid = $('admSpawnGrid'), admShelfList = $('admShelfList'), admShelfCount = $('admShelfCount'), admClearBtn = $('admClearShelf');
   let clearConfirmT = 0, admClickMode = 'pour', admTier = 'all';
+  if ($('admOpenVault')) {
+    $('admOpenVault').addEventListener('click', () => { tap(); toggleAdmin(false); unlockVault(true); });
+  }
 
   function spawnAdminType(typeId) {
     tap();
@@ -1180,7 +1559,7 @@
     if (!admSpawnGrid) return;
     admSpawnGrid.innerHTML = '';
     const ordered = PL.TYPES.filter((t) => t.mythic).concat(PL.TYPES.filter((t) => t.secret)).concat(PL.TYPES.filter((t) => !t.mythic && !t.secret));
-    ordered.filter((t) => admTier === 'all' ? true : (t.tier === admTier)).forEach((t) => {
+    ordered.filter((t) => admTier === 'all' ? true : admTier === 'easter' ? !!t.easter : (t.tier === admTier)).forEach((t) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'adm-spawn-chip' + (t.mythic ? ' is-mythic' : t.secret ? ' is-secret' : '') + (t.id === 'annihilation' ? ' is-boom' : '');
@@ -1227,6 +1606,8 @@
   function ensureBenchNow() {
     if (shelf.open) shelf.close();
     if (!bookEl.hidden) closeBook();
+    if (!vaultEl.hidden) closeVault();
+    if (!vaultGateEl.hidden) closeVaultGate();
     if (mode === 'title' || mode === 'intro') {
       body.classList.remove('is-title'); body.classList.add('is-bench'); titleEl.classList.add('gone'); flip = null; drain = null;
     }
@@ -1364,20 +1745,37 @@
       if (e.key === 'Escape' && mode === 'name') { nameCard.hidden = true; showResult(true); }
       return;
     }
+    // Keyboard entry while Secret Passcode Gate is open (supports 4242, cosmos, 160!)
+    if (!vaultGateEl.hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); closeVaultGate(); return; }
+      if (e.key === 'Backspace') { e.preventDefault(); handleGateKey('back'); return; }
+      if (e.key === 'Enter') { e.preventDefault(); handleGateKey('ok'); return; }
+      if (/^[0-9a-zA-Z]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault(); handleGateKey(e.key.toLowerCase()); return;
+      }
+      return;
+    }
+    if (!vaultInspectEl.hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); closeVaultInspect(); return; }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); stepVaultInspect(-1); return; }
+      if (e.key === 'ArrowRight') { e.preventDefault(); stepVaultInspect(1); return; }
+      return;
+    }
     if ((e.key === '1' || e.code === 'Digit1' || e.key === 'l' || e.key === 'L') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
       e.preventDefault(); toggleAdmin(); return;
     }
     if (e.key === 'Escape') {
       if (!adminEl.hidden) toggleAdmin(false);
+      else if (!vaultEl.hidden) closeVault();
       else if (!$('inspect').hidden) shelf.closeInspect(); else if (shelf.open) shelf.close(); else if (!bookEl.hidden) closeBook();
       return;
     }
     if (e.code === 'Space') {
       e.preventDefault();
-      if (!e.repeat && mode === 'bench' && !shelf.open && bookEl.hidden) swirlOn();
-      if (mode === 'title' && !e.repeat) startIntro();
+      if (!e.repeat && mode === 'bench' && !shelf.open && bookEl.hidden && vaultEl.hidden) swirlOn();
+      if (mode === 'title' && !e.repeat && vaultEl.hidden) startIntro();
     }
-    if (e.key === 'Enter' && mode === 'bench' && !pourBtn.disabled && !shelf.open && bookEl.hidden) startPour();
+    if (e.key === 'Enter' && mode === 'bench' && !pourBtn.disabled && !shelf.open && bookEl.hidden && vaultEl.hidden) startPour();
   });
   document.addEventListener('keyup', (e) => { if (e.code === 'Space') { swirlOff(); if (!(e.target && e.target.tagName === 'INPUT')) e.preventDefault(); } });
   window.addEventListener('blur', () => { swirlOff(); endDrag(); });
@@ -1615,7 +2013,11 @@
     lab: () => openLab(),
     toggleAdmin: toggleAdmin,
     loadPreset: loadPresetIntoBeaker,
-    setTab: (t) => { const b = tabsEl.querySelector('[data-tab="' + t + '"]'); if (b) b.click(); }
+    setTab: (t) => { const b = tabsEl.querySelector('[data-tab="' + t + '"]'); if (b) b.click(); },
+    openVaultGate: openVaultGate,
+    openVault: openVault,
+    unlockVault: () => unlockVault(true),
+    inspectVault: openVaultInspect
   };
 })();
 

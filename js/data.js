@@ -56,12 +56,14 @@
     { id: 'mhydrogen', name: 'Metallic Hydrogen', tab: 'exotic', tool: 'beaker', color: '#c3c8d3', css: metal('#c3c8d3'), buoy: .4, snd: 'metal', p: { gas: .7, metal: .4, fuel: .4, mass: .8 }, fact: 'Under crushing pressure deep inside Jupiter, hydrogen becomes a liquid metal.' },
     { id: 'gold', name: 'Kilonova Gold', tab: 'exotic', tool: 'scoop', kind: 'dust', color: '#f2b630', css: metal('#f2b630'), buoy: .9, snd: 'metal', sparkle: 1, p: { gold: 1, metal: .6, mass: 1.2 }, fact: 'Much of the universe\u2019s gold may be forged when two neutron stars collide.' },
 
-    // catalysts (5)
+    // catalysts (7)
     { id: 'primordial', name: 'Primordial Seed', tab: 'catalysts', tool: 'dropper', color: '#5cd68d', css: sparkle('#5cd68d'), buoy: .15, sparkle: 1, p: { life: 1, water: .3, mass: .3 }, fact: 'Organic amino acids and complex molecules that kickstart living worlds.' },
     { id: 'graviton', name: 'Graviton Drop', tab: 'catalysts', tool: 'dropper', color: '#6b63ff', css: ringsCss('#463cc9', 'rgba(182,175,255,0.55)'), buoy: 1, glow: 1, p: { grav: 1, mass: 3.5 }, fact: 'Hypothetical ripples of pure gravity that warp space and tug worlds into tight orbits.' },
     { id: 'tachyon', name: 'Tachyon Spark', tab: 'catalysts', tool: 'dropper', color: '#6ef7ff', css: glow('#6ef7ff'), buoy: -.9, glow: 1, sparkle: 1, p: { time: 1, light: .5 }, fact: 'Theoretical particles traveling faster than light, weaving strange loops in time.' },
     { id: 'magflux', name: 'Magnetic Flux', tab: 'catalysts', tool: 'dropper', color: '#4da6ff', css: ringsCss('#3982e8', 'rgba(255,255,255,0.55)'), buoy: -.3, glow: 1, p: { mag: 1, energy: .3 }, fact: 'Invisible magnetic cages that shield atmospheres and power cosmic lighthouses.' },
-    { id: 'zeropoint', name: 'Zero-Point Vacuum', tab: 'catalysts', tool: 'dropper', color: '#d9b8ff', css: 'radial-gradient(circle at 50% 50%,#fff 0 18%,#d9b8ff 42%,#7c5ce6 100%)', buoy: -.5, glow: 1, sparkle: 1, p: { void: 1, energy: .5 }, fact: 'Even empty space hums with quantum energy. Add it first to contain Antimatter safely!' }
+    { id: 'zeropoint', name: 'Zero-Point Vacuum', tab: 'catalysts', tool: 'dropper', color: '#d9b8ff', css: 'radial-gradient(circle at 50% 50%,#fff 0 18%,#d9b8ff 42%,#7c5ce6 100%)', buoy: -.5, glow: 1, sparkle: 1, p: { void: 1, energy: .5 }, fact: 'Even empty space hums with quantum energy. Add it first to contain Antimatter safely!' },
+    { id: 'silicon', name: 'Quantum Circuit', tab: 'catalysts', tool: 'scoop', kind: 'gem', color: '#54e6b8', css: 'linear-gradient(135deg,#253242 0%,#364f61 45%,#54e6b8 50%,#2d4252 55%,#1f2a38 100%)', buoy: .65, sparkle: 1, snd: 'metal', p: { tech: 1, metal: .4, mass: .5 }, fact: 'Precision starship-grade circuitry for forging megastructures and sci-fi stations.' },
+    { id: 'aether', name: 'Cosmic Aether', tab: 'catalysts', tool: 'dropper', color: '#ff9ef5', css: 'radial-gradient(circle at 35% 35%,#fff 0 16%,#ff9ef5 48%,#8a5cff 100%)', buoy: -.6, glow: 1, sparkle: 1, p: { myth: 1, energy: .4 }, fact: 'A pinch of pure imagination dust \u2014 unlocks whimsical worlds and secret cosmic Easter eggs.' }
   ];
   var BY = {}; ING.forEach(function (g) { BY[g.id] = g; });
 
@@ -141,16 +143,20 @@
     { id: 'multiverse_bubble', tier: 'mythic', mythic: true, rareAnim: 'multiverse', name: 'multiverse foam', hint: 'hard-swirl double zero-point, tachyons & strange with dark energy, dark matter, light, nebula, primordial & graviton', desc: 'Seven iridescent baby universes bumping gently inside a single glass sphere.' },
     { id: 'omega_architect', tier: 'mythic', mythic: true, rareAnim: 'bigbang', name: 'the big bang', hint: '16+ distinct ingredients including zero-point, tachyon, graviton, light & dark energy \u2014 superheat, crush, max swirl', desc: 'Everything, everywhere, all at once. The spark that starts a brand-new universe.' }
   ];
+  if (PL.V6_LIST && PL.V6_LIST.length) {
+    PL.V6_LIST.forEach(function (v) { TYPES.push(v); });
+  }
   var TYPE = {}; TYPES.forEach(function (t) { TYPE[t.id] = t; });
 
   var RANKS = [
     [0, 'Lab Intern'],
-    [5, 'Beaker Apprentice'],
-    [12, 'Planetary Chemist'],
-    [22, 'Stellar Alchemist'],
-    [35, 'Cosmic Architect'],
-    [48, 'Mythic Forgemaster'],
-    [60, 'Grand Demiurge']
+    [10, 'Beaker Apprentice'],
+    [25, 'Planetary Chemist'],
+    [45, 'Stellar Alchemist'],
+    [75, 'Cosmic Architect'],
+    [110, 'Mythic Forgemaster'],
+    [140, 'Reality Weaver'],
+    [160, 'Grand Demiurge']
   ];
   function rankFor(n) {
     var cur = RANKS[0][1];
@@ -179,7 +185,8 @@
     var P = {
       gas: 0, fuel: 0, mass: 0, dust: 0, rock: 0, cloud: 0, heat: 0, light: 0, ice: 0, water: 0,
       blue: 0, comet: 0, metal: 0, lava: 0, carbon: 0, dark: 0, energy: 0, anti: 0, neutron: 0,
-      strange: 0, gold: 0, wind: 0, cryo: 0, air: 0, rad: 0, glass: 0, life: 0, grav: 0, time: 0, mag: 0, void: 0
+      strange: 0, gold: 0, wind: 0, cryo: 0, air: 0, rad: 0, glass: 0, life: 0, grav: 0, time: 0, mag: 0, void: 0,
+      tech: 0, myth: 0
     };
     list.forEach(function (id) {
       var g = BY[id]; if (!g) return;
@@ -215,7 +222,7 @@
       return T('antistar');
     }
 
-    // --- 10 MYTHIC / SUPER-DUPER-RARE RECIPES (checked first!) ---
+    // --- MYTHIC / SUPER-DUPER-RARE RECIPES (checked first!) ---
     if (distinct >= 16 && c.zeropoint && c.tachyon && c.graviton && c.light && c.darkenergy && E.temp === 'superheat' && E.pressure === 'crush' && swirl >= 1.35) {
       return T('omega_architect');
     }
@@ -243,8 +250,12 @@
     if ((c.uranium || 0) >= 2 && (c.plasma || 0) >= 2 && (c.solarwind || 0) >= 2 && c.neutron && c.gold && c.hydrogen && c.magflux && E.temp === 'superheat' && swirl >= 1.0) {
       return T('hypernova_crown');
     }
+    if (PL.v6MatchMythic) {
+      var vm = PL.v6MatchMythic(c, swirl, E, distinct);
+      if (vm) return T(vm);
+    }
 
-    // --- 14 SECRET RECIPES (specific secrets checked before cosmic_egg!) ---
+    // --- SECRET RECIPES (specific secrets checked before cosmic_egg!) ---
     if ((c.darkmatter || 0) >= 2 && (c.neutron || 0) >= 2 && c.plasma && c.light && c.darkenergy && swirl >= 0.5) return T('quasar');
     if (c.hydrogen && c.plasma && c.light && (c.iron || 0) >= 2 && (c.gold || 0) >= 2 && c.mhydrogen && swirl >= 0.45) return T('dyson_sphere');
     if (c.rock && c.iron && (c.water || 0) >= 2 && c.magma && c.carbon && c.light && c.stardust && swirl >= 0.35) return T('living_earth');
@@ -258,9 +269,19 @@
     if ((c.primordial || 0) >= 2 && (c.water || 0) >= 2 && c.oxygen && c.obsidian && c.gold && c.light && swirl >= 0.5) return T('biosphere_ark');
     if ((c.hydrogen || 0) >= 2 && (c.methane || 0) >= 2 && (c.ammonia || 0) >= 2 && c.magflux && c.plasma && c.mhydrogen && swirl >= 1.0) return T('storm_titan');
     if ((c.nebula || 0) >= 2 && (c.stardust || 0) >= 2 && (c.light || 0) >= 2 && c.oxygen && c.nitrogen && c.primordial && swirl <= 0.45) return T('phantom_nebula');
+    if (PL.v6MatchSecret) {
+      var vs = PL.v6MatchSecret(c, swirl, E, distinct);
+      if (vs) return T(vs);
+    }
     if (distinct >= 10 && c.light && (c.darkmatter || c.darkenergy) && swirl >= 0.35) return T('cosmic_egg');
 
-    // --- 36 STANDARD RECIPES ---
+    // --- V6 SPECIFIC STANDARD RECIPES (checked before broad v5 fallbacks) ---
+    if (PL.v6MatchStd) {
+      var vst = PL.v6MatchStd(c, swirl, E, distinct);
+      if (vst) return T(vst);
+    }
+
+    // --- 36 CORE STANDARD RECIPES ---
     if (c.darkenergy && c.strange) return T('wormhole');
     if (c.neutron && c.darkmatter) return T('black_hole');
     if (P.mass >= 11 && (c.darkmatter || c.neutron || c.strange || c.graviton)) return T('black_hole');
@@ -380,9 +401,16 @@
       case 'bose_nova': mass = '0.42 M\u2609'; temp = '0.0001 K'; grav = 'Quantum'; break;
       case 'multiverse_bubble': mass = '7\u00d7 Cosmos'; temp = '2.73 K'; grav = 'Layered'; break;
       case 'omega_architect': mass = 'All Matter'; temp = '10\u00b3\u00b2 K'; grav = 'Genesis'; break;
+      default:
+        if (PL.V6_BY && PL.V6_BY[spec.type]) {
+          var v6t = PL.V6_BY[spec.type].tel;
+          mass = v6t.mass; temp = v6t.temp; grav = v6t.grav;
+        }
+        break;
     }
 
     var traits = [];
+    if (t.easter) traits.push('easter egg');
     if (spec.rings) traits.push('rings');
     if (E.temp === 'cryo') traits.push('cryo-chilled');
     else if (E.temp === 'flame') traits.push('flame-forged');
@@ -395,7 +423,13 @@
     if (spec.type === 'living_earth') traits.push('1 moon');
     if (spec.type === 'primordial_eden' || spec.type === 'biosphere_ark') traits.push('twin moons');
 
-    return { mass: mass, temp: temp, grav: grav, tier: t.tier || (t.mythic ? 'mythic' : t.secret ? 'secret' : 'standard'), traits: traits.slice(0, 4) };
+    return {
+      mass: mass, temp: temp, grav: grav,
+      tier: t.tier || (t.mythic ? 'mythic' : t.secret ? 'secret' : 'standard'),
+      easter: !!t.easter,
+      origin: t.origin || (t.easter ? 'Sci-Fi / Easter Egg' : 'Real Space'),
+      traits: traits.slice(0, 4)
+    };
   }
 
   // Build the persistent spec (deterministic visuals from seed + palette + lab env).
@@ -472,7 +506,14 @@
       case 'hypernova_crown': pal = ['#ffffff', '#6ef7ff', '#ffd85c', '#ff6bc9', '#8ef05a']; size = 0.68; break;
       case 'multiverse_bubble': pal = ['#12152c', '#ff8ac4', '#70d6ff', '#ffd86b', '#7be3a0', '#c9a7ff']; size = 0.94; break;
       case 'omega_architect': pal = ['#ffffff', '#fff0a6', '#ff8ac4', '#70d6ff', '#b88aff', '#7be3a0']; size = 0.84; break;
-      default: pal = [avg];
+      default:
+        if (PL.V6_BY && PL.V6_BY[type]) {
+          pal = PL.V6_BY[type].pal.slice();
+          size = PL.V6_BY[type].size;
+        } else {
+          pal = [avg];
+        }
+        break;
     }
     pal = pal.filter(function (x) { return x !== ''; });
     if (!bands.length) bands = [pal[0], pal[1] || pal[0]];
@@ -527,7 +568,7 @@
     return out;
   }
 
-  // Verified presets for all 59 non-annihilation cosmic bodies: [ingredients, swirl, optional env].
+  // Verified presets for all 159 non-annihilation cosmic bodies: [ingredients, swirl, optional env].
   var PRESETS = {
     // 35 Standard
     rocky_planet: [['rock', 'iron', 'rock', 'stardust'], 0.8],
@@ -594,6 +635,9 @@
     multiverse_bubble: [['zeropoint', 'zeropoint', 'tachyon', 'tachyon', 'strange', 'strange', 'darkenergy', 'darkmatter', 'light', 'nebula', 'primordial', 'graviton'], 1.2],
     omega_architect: [['hydrogen', 'helium', 'stardust', 'nebula', 'plasma', 'light', 'solarwind', 'water', 'oxygen', 'rock', 'iron', 'gold', 'darkmatter', 'darkenergy', 'graviton', 'tachyon', 'zeropoint'], 1.5, { temp: 'superheat', pressure: 'crush' }]
   };
+  if (PL.V6_LIST && PL.V6_PRESET) {
+    PL.V6_LIST.forEach(function (v) { PRESETS[v.id] = PL.V6_PRESET(v); });
+  }
 
   function presetSpec(type, seed) {
     var p = PRESETS[type]; if (!p) return null;
