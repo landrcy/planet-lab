@@ -279,6 +279,7 @@
     this.tw = opts.hi ? 512 : 256;
     this.tex = null;
     this.canvas = (typeof document !== 'undefined') ? document.createElement('canvas') : null;
+    if (this.canvas) { this.canvas.width = 1; this.canvas.height = 1; }
     this.img = null;
     this.limb = !!STARLIKE[spec.type];
     var r = PL.rng(spec.seed + 5);
@@ -301,15 +302,17 @@
     this.ensure();
     if (d > 64) d = d - (d % 4);
     var L = lut(d), c = this.canvas;
-    if (c.width !== d) { c.width = d; c.height = d; this.img = null; }
+    if (c.width !== d || c.height !== d) { c.width = d; c.height = d; this.img = null; }
     var cx = c.getContext('2d');
-    if (!this.img) this.img = cx.createImageData(d, d);
+    if (!this.img || this.img.width !== d || this.img.height !== d) this.img = cx.createImageData(d, d);
     var out = new Uint32Array(this.img.data.buffer); out.fill(0);
     var T = this.tex, tw = T.w, th = T.h, lv = T.lv, sh = this.limb ? L.ll : L.lt, idx = L.idx, lon = L.lon, vv = L.v;
     var ro = rot - Math.floor(rot);
     for (var i = 0, n = idx.length; i < n; i++) {
       var u = lon[i] + ro; u -= Math.floor(u);
-      out[idx[i]] = lv[sh[i]][((vv[i] * th) | 0) * tw + ((u * tw) | 0)];
+      var ui = (u * tw) | 0; if (ui < 0 || ui >= tw) ui = 0;
+      var vi = (vv[i] * th) | 0; if (vi >= th) vi = th - 1; else if (vi < 0) vi = 0;
+      out[idx[i]] = lv[sh[i]][vi * tw + ui];
     }
     cx.putImageData(this.img, 0, 0);
     return c;

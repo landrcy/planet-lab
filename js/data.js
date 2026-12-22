@@ -408,6 +408,7 @@
         }
         break;
     }
+    mass = String(mass).replace(/M([\u2295\u2643\u2609])/g, 'M\u2005$1');
 
     var traits = [];
     if (t.easter) traits.push('easter egg');

@@ -731,7 +731,13 @@
     if (adm.forceRings && !spec.rings && !noRing[spec.type] && !v6NoRing) {
       spec.rings = { inner: 1.34, outer: 1.98, cols: ['#e9dcc5', '#cdb89a', '#f3eadb'] };
     }
-    const R = L.R0 * (0.6 + 0.45 * spec.size), h = L.pourH;
+    const ext = PL.bodyExtent ? PL.bodyExtent(spec) : 1.4;
+    let R = L.R0 * (0.6 + 0.45 * spec.size);
+    if (W <= 820) {
+      const maxR = Math.min((W * 0.44) / Math.max(1.15, ext), (H * 0.21) / Math.max(1.05, ext * 0.72));
+      R = Math.min(R, Math.max(46, maxR));
+    }
+    const h = L.pourH;
     const S = { x: W <= 820 ? W * 0.48 : W * 0.44, y: W <= 820 ? H * 0.5 : H * 0.58 }, SP = { x: S.x + R * 0.08, y: S.y - R - Math.max(58, R * 0.55) };
     const top = Math.min(minY(posForSpout(SP, h, -1.45)), minY(posForSpout(SP, h, -1.85)));
     if (top < 24) { S.y += 24 - top; SP.y += 24 - top; }
@@ -782,7 +788,7 @@
       const k = E.inOut(seg(m, 4.45, 5.4));
       setPose(lerpPose(P.endPose, L.away, k));
       const km = E.inOut(seg(m, 4.6, 5.6));
-      const targetY = W <= 820 ? Math.max(195, Math.min(H * 0.38, H - 300)) : Math.min(H * 0.42, H - 340);
+      const targetY = W <= 820 ? Math.max(258, Math.min(H * 0.45, H - 285)) : Math.min(H * 0.42, H - 340);
       P.pos.x = lerp(P.S.x, W / 2, km); P.pos.y = lerp(P.S.y, targetY, km);
       P.ringScale = E.elastic(seg(m, 4.7, 6.3));
       P.halo = E.out(seg(m, 4.5, 5.5));
