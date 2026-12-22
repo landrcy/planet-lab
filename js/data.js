@@ -150,13 +150,13 @@
 
   var RANKS = [
     [0, 'Lab Intern'],
-    [10, 'Beaker Apprentice'],
-    [25, 'Planetary Chemist'],
-    [45, 'Stellar Alchemist'],
-    [75, 'Cosmic Architect'],
-    [110, 'Mythic Forgemaster'],
-    [140, 'Reality Weaver'],
-    [160, 'Grand Demiurge']
+    [12, 'Beaker Apprentice'],
+    [30, 'Planetary Chemist'],
+    [60, 'Stellar Alchemist'],
+    [95, 'Cosmic Architect'],
+    [135, 'Mythic Forgemaster'],
+    [175, 'Reality Weaver'],
+    [210, 'Grand Demiurge']
   ];
   function rankFor(n) {
     var cur = RANKS[0][1];
