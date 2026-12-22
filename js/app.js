@@ -1183,7 +1183,7 @@
   $('emptyBtn').addEventListener('click', () => { tap(); emptyBeaker(); });
   // ---------------------------------------------------------------- secret code vault (5 rapid taps on "planet lab" logo or title — passcode 4242!)
   const VAULT_KEY = 'planetlab:vault';
-  const VAULT_CODES = ['4242', 'cosmos', '160', '210'];
+  const VAULT_CODES = ['4242', 'cosmos', '160', '210', '250'];
   const vaultQuickBtn = $('vaultQuickBtn'), vaultGateEl = $('vaultGate'), vaultEl = $('vault'), vaultGridEl = $('vaultGrid');
   const vaultInspectEl = $('vaultInspect'), gateDotsEl = $('gateDots'), gateErrEl = $('gateErr');
   let vaultUnlocked = false;

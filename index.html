@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Planet Lab</title>
-  <link rel="icon" href="favicon.svg?v=7" type="image/svg+xml" />
+  <link rel="icon" href="favicon.svg?v=8" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=7" />
+  <link rel="stylesheet" href="css/style.css?v=8" />
 </head>
 <body class="is-title">
   <canvas id="stage" aria-label="Planet Lab bench"></canvas>
@@ -115,7 +115,7 @@
           <button class="seg-btn" data-bmode="mine">my book</button>
         </div>
         <span class="rank-pill" id="bookRank" hidden>Lab Intern</span>
-        <div class="sheet-sub" id="bookSub">0 / 210 found</div>
+        <div class="sheet-sub" id="bookSub">0 / 250 found</div>
         <button class="pill" id="bookRefresh" title="Refresh global discoveries" hidden>refresh</button>
         <button class="pill" id="bookClose">close</button>
       </div>
@@ -135,15 +135,15 @@
         <span class="book-live-tag" id="bookLiveTag"></span>
       </div>
       <div id="stdSec">
-        <div class="book-sec-head book-sec-first" id="stdHead"><span>cosmic bodies</span><small id="stdSub">0 / 115 found</small></div>
+        <div class="book-sec-head book-sec-first" id="stdHead"><span>cosmic bodies</span><small id="stdSub">0 / 133 found</small></div>
         <div class="book-grid" id="bookGrid"></div>
       </div>
       <div id="secSec">
-        <div class="book-sec-head" id="secretHead"><span>&#10022; secret discoveries</span><small id="secretSub">0 / 61 found</small></div>
+        <div class="book-sec-head" id="secretHead"><span>&#10022; secret discoveries</span><small id="secretSub">0 / 76 found</small></div>
         <div class="book-grid" id="secretGrid"></div>
       </div>
       <div id="mythSec">
-        <div class="book-sec-head is-mythic-head" id="mythicHead"><span>&#10070; mythic anomalies</span><small id="mythicSub">0 / 34 found</small></div>
+        <div class="book-sec-head is-mythic-head" id="mythicHead"><span>&#10070; mythic anomalies</span><small id="mythicSub">0 / 41 found</small></div>
         <div class="book-grid" id="mythicGrid"></div>
       </div>
     </div>
@@ -154,7 +154,7 @@
     <div class="sheet sheet-gate">
       <div class="gate-badge">&#10070; classified lab access</div>
       <h2 class="gate-title">secret vault</h2>
-      <p class="gate-sub">enter the 4-digit passcode to view all 210 cosmic bodies</p>
+      <p class="gate-sub">enter the 4-digit passcode to view all 250 cosmic bodies</p>
       <div class="gate-dots" id="gateDots" aria-live="polite">
         <i></i><i></i><i></i><i></i>
       </div>
@@ -177,19 +177,19 @@
     </div>
   </div>
 
-  <!-- Secret Cosmic Vault Compendium (ALL 210 Cosmic Bodies Unlocked + Recipes + Interactive Preview!) -->
+  <!-- Secret Cosmic Vault Compendium (ALL 250 Cosmic Bodies Unlocked + Recipes + Interactive Preview!) -->
   <div id="vault" class="modal" hidden>
     <div class="sheet sheet-vault">
       <div class="sheet-head vault-head">
         <h2>&#10070; cosmic vault</h2>
-        <div class="sheet-sub" id="vaultCount">210 / 210 worlds</div>
-        <input id="vaultSearch" class="lab-search vault-search" type="search" placeholder="search all 210 worlds..." autocomplete="off" />
+        <div class="sheet-sub" id="vaultCount">250 / 250 worlds</div>
+        <input id="vaultSearch" class="lab-search vault-search" type="search" placeholder="search all 250 worlds..." autocomplete="off" />
         <button class="pill pill-sm" id="vaultLock" title="Re-lock vault">lock</button>
         <button class="pill pill-sm pill-dark" id="vaultClose">close</button>
       </div>
       <div class="book-filter-bar vault-filters">
         <div class="seg seg-xs" id="vaultFilterSeg" role="tablist">
-          <button class="seg-btn on" data-vfilter="all">all (210)</button>
+          <button class="seg-btn on" data-vfilter="all">all (250)</button>
           <button class="seg-btn" data-vfilter="standard">standard</button>
           <button class="seg-btn" data-vfilter="secret">&#10022; secret</button>
           <button class="seg-btn" data-vfilter="mythic">&#10070; mythic</button>
@@ -265,7 +265,7 @@
     </div>
   </div>
 
-  <!-- Admin Panel (press 1 to toggle — spawn any of the 210 cosmic bodies!) -->
+  <!-- Admin Panel (press 1 to toggle — spawn any of the 250 cosmic bodies!) -->
   <aside id="admin" hidden aria-label="Lab admin">
     <div class="adm-head">
       <strong>lab admin</strong>
@@ -274,12 +274,12 @@
     </div>
     <div class="adm-sec">
       <div class="adm-row">
-        <button class="adm-btn adm-dark" id="admOpenVault">&#10070; open cosmic vault (210)</button>
+        <button class="adm-btn adm-dark" id="admOpenVault">&#10070; open cosmic vault (250)</button>
       </div>
     </div>
     <div class="adm-sec">
       <div class="adm-lbl">
-        <span>quick spawn (210 bodies)</span>
+        <span>quick spawn (250 bodies)</span>
         <div class="adm-mode-pills">
           <button class="adm-mini on" id="admModePour" title="Click spawns &amp; pours immediately">pour</button>
           <button class="adm-mini" id="admModeFill" title="Click loads recipe into beaker">beaker</button>
@@ -330,18 +330,20 @@
 
   <div id="toast" role="status"></div>
 
-  <script src="js/util.js?v=7"></script>
-  <script src="js/catalog-v6.js?v=7"></script>
-  <script src="js/catalog-v7.js?v=7"></script>
-  <script src="js/data.js?v=7"></script>
-  <script src="js/sfx.js?v=7"></script>
-  <script src="js/body-v6.js?v=7"></script>
-  <script src="js/body-v7.js?v=7"></script>
-  <script src="js/body.js?v=7"></script>
-  <script src="js/beaker.js?v=7"></script>
-  <script src="js/fx.js?v=7"></script>
-  <script src="js/store.js?v=7"></script>
-  <script src="js/shelf.js?v=7"></script>
-  <script src="js/app.js?v=7"></script>
+  <script src="js/util.js?v=8"></script>
+  <script src="js/catalog-v6.js?v=8"></script>
+  <script src="js/catalog-v7.js?v=8"></script>
+  <script src="js/catalog-v8.js?v=8"></script>
+  <script src="js/data.js?v=8"></script>
+  <script src="js/sfx.js?v=8"></script>
+  <script src="js/body-v6.js?v=8"></script>
+  <script src="js/body-v7.js?v=8"></script>
+  <script src="js/body-v8.js?v=8"></script>
+  <script src="js/body.js?v=8"></script>
+  <script src="js/beaker.js?v=8"></script>
+  <script src="js/fx.js?v=8"></script>
+  <script src="js/store.js?v=8"></script>
+  <script src="js/shelf.js?v=8"></script>
+  <script src="js/app.js?v=8"></script>
 </body>
 </html>
