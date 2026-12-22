@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Planet Lab</title>
-  <link rel="icon" href="favicon.svg?v=9" type="image/svg+xml" />
+  <link rel="icon" href="favicon.svg?v=10" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=9" />
+  <link rel="stylesheet" href="css/style.css?v=10" />
 </head>
 <body class="is-title">
   <canvas id="stage" aria-label="Planet Lab bench"></canvas>
@@ -30,14 +30,21 @@
       <button id="vaultQuickBtn" class="vault-dot" hidden title="Open Cosmic Vault" aria-label="Open Cosmic Vault">&#10070;</button>
     </div>
     <nav class="pills">
-      <button class="pill" id="swirlBtn" title="Hold to swirl">swirl</button>
-      <button class="pill" id="pourBtn" disabled>pour</button>
-      <button class="pill" id="emptyBtn" disabled>empty</button>
+      <button class="pill pill-desk-act" id="swirlBtn" title="Hold to swirl">swirl</button>
+      <button class="pill pill-desk-act" id="pourBtn" disabled>pour</button>
+      <button class="pill pill-desk-act" id="emptyBtn" disabled>empty</button>
       <button class="pill" id="globalBtn"><span class="lbl-full">global index</span><span class="lbl-short">global</span> <span class="badge" id="globalCount">0</span></button>
       <button class="pill" id="bookBtn"><span class="lbl-full">my book</span><span class="lbl-short">book</span> <span class="badge" id="bookCount">0</span></button>
       <button class="pill" id="labBtn"><span class="lbl-full">the lab</span><span class="lbl-short">lab</span></button>
     </nav>
   </header>
+
+  <!-- Mobile-only Compact Live Beaker Status Strip (scoops + ingredient dots + swirl bar) -->
+  <div id="mobStatus" class="mob-only" aria-live="polite">
+    <span class="ms-count" id="mobScoopCount">0/20</span>
+    <div class="ms-dots" id="mobDots"><span class="ms-empty">tap ingredients below</span></div>
+    <div class="ms-swirl" title="Swirl level"><span>swirl</span><div class="meter"><i id="mobSwirlFill"></i></div></div>
+  </div>
 
   <aside id="contents" aria-live="polite">
     <div class="contents-head"><span>in the beaker</span><span id="scoopCount">0 / 20</span></div>
@@ -46,7 +53,15 @@
     <div class="swirl-meter"><span>swirl</span><div class="meter"><i id="swirlFill"></i></div></div>
   </aside>
 
-  <!-- Physical Lab Apparatus Dock (Desktop side panel + Mobile compact horizontal bar) -->
+  <!-- Mobile-only Thumb-Zone Primary Actions right above Apparatus & Ingredients -->
+  <div id="mobActions" class="mob-only" aria-label="Beaker actions">
+    <button class="pill mob-act mob-swirl" id="mobSwirlBtn" title="Hold to swirl">&#8635; swirl</button>
+    <button class="pill pill-dark mob-act mob-pour" id="mobPourBtn" disabled>&#10022; pour</button>
+    <button class="pill mob-act mob-mini" id="mobUndoBtn" disabled title="Undo last scoop" aria-label="Undo">&#8617;</button>
+    <button class="pill mob-act mob-mini" id="mobEmptyBtn" disabled title="Empty beaker" aria-label="Empty">&#10005;</button>
+  </div>
+
+  <!-- Physical Lab Apparatus Dock (Desktop side panel + Mobile single-row grid above ingredients) -->
   <aside id="apparatus" aria-label="Lab apparatus">
     <div class="app-head"><span>lab apparatus</span><span class="app-state" id="appState">room &middot; 1G</span></div>
     <div class="app-lbl">temperature</div>
@@ -63,8 +78,8 @@
     </div>
     <div class="app-lbl">bench tools</div>
     <div class="app-grid-2 app-tools">
-      <button class="app-btn" id="turboBtn" title="Toggle 2x high-speed swirling">turbo</button>
-      <button class="app-btn" id="undoBtn" disabled title="Remove last ingredient added">undo</button>
+      <button class="app-btn" id="turboBtn" title="Toggle 2x high-speed swirling"><span class="lbl-full">turbo</span><span class="lbl-short">2&times;</span></button>
+      <button class="app-btn app-desk-only" id="undoBtn" disabled title="Remove last ingredient added">undo</button>
     </div>
     <div class="field-tag" id="fieldTag" hidden>&#10070; zero-point field active</div>
   </aside>
@@ -330,20 +345,20 @@
 
   <div id="toast" role="status"></div>
 
-  <script src="js/util.js?v=9"></script>
-  <script src="js/catalog-v6.js?v=9"></script>
-  <script src="js/catalog-v7.js?v=9"></script>
-  <script src="js/catalog-v8.js?v=9"></script>
-  <script src="js/data.js?v=9"></script>
-  <script src="js/sfx.js?v=9"></script>
-  <script src="js/body-v6.js?v=9"></script>
-  <script src="js/body-v7.js?v=9"></script>
-  <script src="js/body-v8.js?v=9"></script>
-  <script src="js/body.js?v=9"></script>
-  <script src="js/beaker.js?v=9"></script>
-  <script src="js/fx.js?v=9"></script>
-  <script src="js/store.js?v=9"></script>
-  <script src="js/shelf.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/util.js?v=10"></script>
+  <script src="js/catalog-v6.js?v=10"></script>
+  <script src="js/catalog-v7.js?v=10"></script>
+  <script src="js/catalog-v8.js?v=10"></script>
+  <script src="js/data.js?v=10"></script>
+  <script src="js/sfx.js?v=10"></script>
+  <script src="js/body-v6.js?v=10"></script>
+  <script src="js/body-v7.js?v=10"></script>
+  <script src="js/body-v8.js?v=10"></script>
+  <script src="js/body.js?v=10"></script>
+  <script src="js/beaker.js?v=10"></script>
+  <script src="js/fx.js?v=10"></script>
+  <script src="js/store.js?v=10"></script>
+  <script src="js/shelf.js?v=10"></script>
+  <script src="js/app.js?v=10"></script>
 </body>
 </html>

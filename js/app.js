@@ -21,22 +21,23 @@
   const L = {};
   function layout() {
     const mob = W <= 820;
+    const shortMob = mob && H <= 700;
     L.title = {
       x: W / 2,
-      y: mob ? H * 0.56 : H * 0.655,
-      h: mob ? Math.max(135, Math.min(H * 0.28, W * 0.44, 210)) : Math.max(150, Math.min(H * 0.3, 270, W * 0.26)),
+      y: mob ? H * 0.50 : H * 0.655,
+      h: mob ? Math.max(135, Math.min(H * 0.27, W * 0.44, 200)) : Math.max(150, Math.min(H * 0.3, 270, W * 0.26)),
       th: 0
     };
-    const topSafe = mob ? 114 : 84;
-    const botSafe = mob ? 206 : 266;
-    const availH = Math.max(180, H - topSafe - botSafe);
+    const topSafe = mob ? 86 : 84;
+    const botSafe = mob ? (shortMob ? 248 : 272) : 266;
+    const availH = Math.max(165, H - topSafe - botSafe);
     const bh = mob
-      ? Math.max(155, Math.min(275, availH * 0.86, W * 0.54))
+      ? Math.max(142, Math.min(255, availH * 0.84, W * 0.52))
       : Math.max(205, Math.min(400, (H - 358) / 0.95, W * 0.34));
-    L.bench = { x: W / 2, y: topSafe + availH / 2, h: bh, th: 0 };
+    L.bench = { x: W / 2, y: topSafe + availH / 2 + (mob ? 4 : 0), h: bh, th: 0 };
     L.away = { x: W * 0.5, y: H + bh * 0.95, h: bh * 0.85, th: 0.25 };
-    L.R0 = mob ? Math.max(58, Math.min(H * 0.125, W * 0.19, 96)) : Math.max(80, Math.min(H * 0.17, W * 0.12, 165));
-    L.pourH = Math.min(bh * 0.82, H * 0.3);
+    L.R0 = mob ? Math.max(58, Math.min(H * 0.135, W * 0.2, 102)) : Math.max(80, Math.min(H * 0.17, W * 0.12, 165));
+    L.pourH = Math.min(bh * 0.82, H * 0.28);
   }
   function resize() {
     DPR = Math.min(2, window.devicePixelRatio || 1);
@@ -219,6 +220,8 @@
   // ---------------------------------------------------------------- HUD & Lab Apparatus
   const tabsEl = $('tabs'), swEl = $('swatches'), factEl = $('fact'), scoopsEl = $('scoops'), listEl = $('contentsList'), scoopCountEl = $('scoopCount');
   const swirlFill = $('swirlFill'), pourBtn = $('pourBtn'), emptyBtn = $('emptyBtn'), swirlBtn = $('swirlBtn'), hintEl = $('hint');
+  const mobScoopCountEl = $('mobScoopCount'), mobDotsEl = $('mobDots'), mobSwirlFill = $('mobSwirlFill'), mobStatusEl = $('mobStatus');
+  const mobSwirlBtn = $('mobSwirlBtn'), mobPourBtn = $('mobPourBtn'), mobUndoBtn = $('mobUndoBtn'), mobEmptyBtn = $('mobEmptyBtn');
   const appStateEl = $('appState'), turboBtn = $('turboBtn'), undoBtn = $('undoBtn'), fieldTagEl = $('fieldTag');
   const env = { temp: 'ambient', pressure: 'normal' };
   let turboSwirl = false;
@@ -232,7 +235,9 @@
     if (appStateEl) appStateEl.textContent = tLbl + ' \u00b7 ' + pLbl;
     const hasZp = beaker.contents.indexOf('zeropoint') >= 0;
     if (fieldTagEl) fieldTagEl.hidden = !hasZp;
-    if (undoBtn) undoBtn.disabled = !(mode === 'bench' && beaker.contents.length > 0 && !inflight());
+    const canUndo = mode === 'bench' && beaker.contents.length > 0 && !inflight();
+    if (undoBtn) undoBtn.disabled = !canUndo;
+    if (mobUndoBtn) mobUndoBtn.disabled = !canUndo;
   }
   function setEnv(next, silent) {
     if (next && next.temp) env.temp = next.temp;
@@ -258,21 +263,33 @@
       toast(turboSwirl ? 'turbo swirl on (2\u00d7 speed)' : 'normal swirl speed', 1600);
     });
   }
-  if (undoBtn) {
-    undoBtn.addEventListener('click', () => {
-      if (mode !== 'bench' || !beaker.contents.length || inflight()) return;
-      const removed = beaker.popLast();
-      if (removed) {
-        sfx.play('pop', { vol: 0.45, rate: 0.85 });
-        sq.kick(-0.9);
-        refreshHud();
-      }
+  function doUndo() {
+    if (mode !== 'bench' || !beaker.contents.length || inflight()) return;
+    const removed = beaker.popLast();
+    if (removed) {
+      sfx.play('pop', { vol: 0.45, rate: 0.85 });
+      sq.kick(-0.9);
+      refreshHud();
+    }
+  }
+  if (undoBtn) undoBtn.addEventListener('click', doUndo);
+  if (mobUndoBtn) mobUndoBtn.addEventListener('click', doUndo);
+  if (mobStatusEl) {
+    mobStatusEl.addEventListener('click', () => {
+      if (!beaker.contents.length) { toast('tap ingredients below to fill the beaker', 1800); return; }
+      const cnt = PL.counts(beaker.contents);
+      const summary = Object.keys(cnt).map((id) => PL.ING_BY[id].name + (cnt[id] > 1 ? ' \u00d7' + cnt[id] : '')).join(' \u00b7 ');
+      toast('in beaker: ' + summary, 2600);
     });
   }
 
   let tab = 'basics';
+  const TAB_SHORT = { basics: 'basics', ices: 'ices', rock: 'rock', exotic: 'exotic', catalysts: 'catalysts' };
   PL.TABS.forEach((t) => {
-    const b = document.createElement('button'); b.className = 'tab' + (t.id === tab ? ' on' : ''); b.textContent = t.name; b.dataset.tab = t.id;
+    const b = document.createElement('button'); b.className = 'tab' + (t.id === tab ? ' on' : ''); b.dataset.tab = t.id;
+    const full = document.createElement('span'); full.className = 'lbl-full'; full.textContent = t.name;
+    const sh = document.createElement('span'); sh.className = 'lbl-short'; sh.textContent = TAB_SHORT[t.id] || t.name;
+    b.appendChild(full); b.appendChild(sh);
     b.addEventListener('click', () => { if (tab === t.id) return; tab = t.id; tap(); tabsEl.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b)); buildSwatches(); });
     tabsEl.appendChild(b);
   });
@@ -300,6 +317,7 @@
     const pendingIds = dispensers.filter((d) => !d.added).map((d) => d.id).concat(blobs.filter((b) => !b.title).map((b) => b.id));
     const ids = beaker.contents.concat(pendingIds);
     if (scoopCountEl) scoopCountEl.textContent = ids.length + ' / ' + (adm.unlimited ? '\u221e' : beaker.max);
+    if (mobScoopCountEl) mobScoopCountEl.textContent = ids.length + '/' + (adm.unlimited ? '\u221e' : beaker.max);
     [...scoopsEl.children].forEach((d, i) => {
       const id = ids[i];
       d.style.background = id ? PL.ING_BY[id].color : '#fff';
@@ -314,19 +332,46 @@
       if (cnt[id] > 1) { const bb = document.createElement('b'); bb.textContent = '\u00d7' + cnt[id]; li.appendChild(bb); }
       listEl.appendChild(li);
     });
+    if (mobDotsEl) {
+      mobDotsEl.innerHTML = '';
+      const hasZp = beaker.contents.indexOf('zeropoint') >= 0;
+      if (hasZp) {
+        const zp = document.createElement('span'); zp.className = 'ms-zp'; zp.textContent = '\u2756'; mobDotsEl.appendChild(zp);
+      }
+      if (!ids.length) {
+        const em = document.createElement('span'); em.className = 'ms-empty'; em.textContent = 'tap ingredients below'; mobDotsEl.appendChild(em);
+      } else {
+        const mCnt = PL.counts(ids);
+        Object.keys(mCnt).forEach((id) => {
+          const g = PL.ING_BY[id]; if (!g) return;
+          const dot = document.createElement('span'); dot.className = 'ms-dot';
+          dot.style.background = g.css; dot.title = g.name;
+          if (mCnt[id] > 1) dot.textContent = mCnt[id];
+          mobDotsEl.appendChild(dot);
+        });
+      }
+    }
     const can = mode === 'bench' && beaker.contents.length > 0 && !inflight();
     pourBtn.disabled = !can; emptyBtn.disabled = !can;
+    if (mobPourBtn) mobPourBtn.disabled = !can;
+    if (mobEmptyBtn) mobEmptyBtn.disabled = !can;
     syncApparatusUi();
   }
   let readyOn = false, hintText = '', hintOn = false, lastInteract = T;
   function hudFrame() {
-    swirlFill.style.width = (clamp(beaker.swirl / 1.4, 0, 1) * 100).toFixed(1) + '%';
+    const swPct = (clamp(beaker.swirl / 1.4, 0, 1) * 100).toFixed(1) + '%';
+    swirlFill.style.width = swPct;
+    if (mobSwirlFill) mobSwirlFill.style.width = swPct;
     const ready = mode === 'bench' && beaker.contents.length >= 2 && beaker.swirl >= 0.5 && !inflight();
-    if (ready !== readyOn) { readyOn = ready; pourBtn.classList.toggle('ready', ready); }
+    if (ready !== readyOn) {
+      readyOn = ready;
+      pourBtn.classList.toggle('ready', ready);
+      if (mobPourBtn) mobPourBtn.classList.toggle('ready', ready);
+    }
     let h = '';
     if (mode === 'bench' && !inflight() && T - lastInteract > 1.2) {
-      if (!beaker.contents.length) h = 'tap an ingredient to pour or drop it in \u00b7 try the burner or gravity press!';
-      else if (beaker.contents.length >= 2 && beaker.swirl < 0.15 && !drag.on) h = 'drag in circles around the beaker to swirl (or hold space)';
+      if (!beaker.contents.length) h = W <= 820 ? 'tap ingredients below to mix \u00b7 try flame or crush!' : 'tap an ingredient to pour or drop it in \u00b7 try the burner or gravity press!';
+      else if (beaker.contents.length >= 2 && beaker.swirl < 0.15 && !drag.on) h = W <= 820 ? 'drag around the beaker or hold swirl, then tap pour' : 'drag in circles around the beaker to swirl (or hold space)';
     }
     if (h && h !== hintText) { hintText = h; hintEl.textContent = h; }
     if (!!h !== hintOn) { hintOn = !!h; hintEl.classList.toggle('show', hintOn); }
@@ -621,10 +666,15 @@
   }
   cv.addEventListener('pointerup', endDrag);
   cv.addEventListener('pointercancel', endDrag);
-  function swirlOn() { if (mode !== 'bench' || !beaker.contents.length) return; holdSwirl = true; swirlBtn.classList.add('on'); lastInteract = T; }
-  function swirlOff() { holdSwirl = false; swirlBtn.classList.remove('on'); }
-  swirlBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); swirlOn(); });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => swirlBtn.addEventListener(ev, swirlOff));
+  function swirlOn() { if (mode !== 'bench' || !beaker.contents.length) return; holdSwirl = true; swirlBtn.classList.add('on'); if (mobSwirlBtn) mobSwirlBtn.classList.add('on'); lastInteract = T; }
+  function swirlOff() { holdSwirl = false; swirlBtn.classList.remove('on'); if (mobSwirlBtn) mobSwirlBtn.classList.remove('on'); }
+  [swirlBtn, mobSwirlBtn].forEach((btn) => {
+    if (!btn) return;
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); swirlOn(); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => btn.addEventListener(ev, swirlOff));
+  });
+  if (mobPourBtn) mobPourBtn.addEventListener('click', () => { tap(); startPour(); });
+  if (mobEmptyBtn) mobEmptyBtn.addEventListener('click', () => { tap(); emptyBeaker(); });
 
   // ---------------------------------------------------------------- empty / boom
   function emptyBeaker() {
@@ -788,7 +838,7 @@
       const k = E.inOut(seg(m, 4.45, 5.4));
       setPose(lerpPose(P.endPose, L.away, k));
       const km = E.inOut(seg(m, 4.6, 5.6));
-      const targetY = W <= 820 ? Math.max(258, Math.min(H * 0.45, H - 285)) : Math.min(H * 0.42, H - 340);
+      const targetY = W <= 820 ? Math.max(218, Math.min(H * 0.41, H - 295)) : Math.min(H * 0.42, H - 340);
       P.pos.x = lerp(P.S.x, W / 2, km); P.pos.y = lerp(P.S.y, targetY, km);
       P.ringScale = E.elastic(seg(m, 4.7, 6.3));
       P.halo = E.out(seg(m, 4.5, 5.5));
